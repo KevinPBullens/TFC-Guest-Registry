@@ -17,8 +17,11 @@ For each submission it:
   3. Copies the PDF and record to the backup folder, if one is set.
   4. Queues it for Club Automation (data/club_automation_queue/).
 
-Forms filled out on the club website arrive through a Google Sheet. When [website] enabled = yes,
-the kiosk collects them every minute and handles them exactly like iPad forms (WebsiteImporter). When
+Forms filled out on the club website arrive one of two ways, and the kiosk collects them every minute
+and handles them exactly like iPad forms:
+  - Webflow site: [webflow] enabled = yes. Forms wait in Webflow's form submissions (WebflowImporter).
+  - Old Squarespace site: [website] enabled = yes. Forms wait in a Google Sheet (WebsiteImporter).
+When
      send_to_club_automation = yes, ca_sender.py sends the queue every minute: guest profile
      with Liability Waiver = yes, and extra participants linked as dependents.
 
@@ -108,6 +111,7 @@ def load_settings():
         port = int(g("port", "8090"))
         reset_seconds = int(g("idle_reset_seconds", "120"))
         adult_age = int(g("adult_age", "18"))
+        webflow_keep_days = int(cfg.get("webflow", "keep_days", fallback="30").strip() or "30")
     except ValueError as e:
         sys.exit(f"A number in {SETTINGS_FILE.name} isn't valid: {e}")
     return {
@@ -130,6 +134,11 @@ def load_settings():
         "website_enabled": cfg.get("website", "enabled", fallback="no").strip().lower() in ("yes", "true", "1"),
         "website_url": cfg.get("website", "apps_script_url", fallback="").strip(),
         "website_key": cfg.get("website", "shared_key", fallback="").strip(),
+        "webflow_enabled": cfg.get("webflow", "enabled", fallback="no").strip().lower() in ("yes", "true", "1"),
+        "webflow_token": cfg.get("webflow", "api_token", fallback="").strip(),
+        "webflow_site_id": cfg.get("webflow", "site_id", fallback="").strip(),
+        "webflow_form_name": cfg.get("webflow", "form_name", fallback="TFC Guest Form").strip(),
+        "webflow_keep_days": webflow_keep_days,
     }
 
 
@@ -683,7 +692,7 @@ def save_submission(r):
     text = r.get("_waiver_text") or s["waiver_text"]
     r["waiver_version"] = r.pop("_waiver_version", None) or s["waiver_version"]
     r["waiver_sha256"] = hashlib.sha256(text.encode("utf-8")).hexdigest()
-    r["waiver_matches_kiosk"] = text == s["waiver_text"]
+    r["waiver_matches_kiosk"] = r.pop("_waiver_matches", text == s["waiver_text"])
 
     folder = month_folder(s["data_folder"], now)
     records = s["data_folder"] / RECORDS_FOLDER
@@ -864,8 +873,38 @@ WEBSITE_REJECTED = "website_rejected"
 WEBSITE_IMPORTED_IDS = "website_imported_ids.txt"
 
 
+def signature_from_strokes(vector):
+    """Draw the signature again from its pen strokes ("x,y x,y;x,y ..."), as the website showed it.
+    Returns a PNG data URL, the same as the iPad form sends."""
+    from PIL import Image, ImageDraw        # Pillow comes with fpdf2
+    try:
+        w, h = int(vector["w"]), int(vector["h"])
+        strokes = [[tuple(int(n) for n in pt.split(",")) for pt in s.split()]
+                   for s in str(vector["d"]).split(";") if s.strip()]
+    except (KeyError, TypeError, ValueError):
+        raise BadInput("The signature didn't come through. Please clear it and sign again.")
+    if not (50 <= w <= 3000 and 30 <= h <= 2000) or not strokes:
+        raise BadInput("Please sign in the signature box.")
+    scale = 2                                # draw at twice the size, for a sharp PDF
+    img = Image.new("RGB", (w * scale, h * scale), "white")
+    pen = ImageDraw.Draw(img)
+    ink, width = (13, 27, 46), round(2.6 * scale)
+    for s in strokes:
+        pts = [(x * scale, y * scale) for x, y in s]
+        if len(pts) > 1:
+            pen.line(pts, fill=ink, width=width, joint="curve")
+        for x, y in (pts[0], pts[-1]):       # round ends, like the pen on screen
+            r = width / 2
+            pen.ellipse((x - r, y - r, x + r, y + r), fill=ink)
+    out = BytesIO()
+    img.save(out, "PNG")
+    return "data:image/png;base64," + base64.b64encode(out.getvalue()).decode("ascii"), len(strokes)
+
+
 def import_website_form(raw):
     """Turn one website submission into a saved form, exactly like an iPad submission."""
+    if isinstance(raw.get("signature_vector"), dict):          # Webflow form: strokes, not a picture
+        raw["signature"], raw["signature_strokes"] = signature_from_strokes(raw["signature_vector"])
     record = validate(raw)
     record["kiosk"] = "website"
     record["client_ip"] = "website"
@@ -878,6 +917,8 @@ def import_website_form(raw):
     text = str(raw.get("waiver_text") or "").replace("\r\n", "\n").strip()[:30000]
     if text:
         record["_waiver_text"] = text                 # the exact wording this guest read
+    elif raw.get("waiver_sha256"):                    # Webflow form: only the fingerprint is sent
+        record["_waiver_matches"] = str(raw["waiver_sha256"]).lower() == SETTINGS["waiver_sha256"]
     record["_waiver_version"] = clean(raw.get("waiver_version"), 40)
     return save_submission(record)
 
@@ -956,6 +997,147 @@ class WebsiteImporter(threading.Thread):
             self.wake.clear()
 
 
+class WebflowImporter(threading.Thread):
+    """Every minute: collect new website forms from Webflow's form submissions and save them.
+    Each submission is imported once (website_imported_ids.txt). Webflow keeps it for keep_days,
+    then the kiosk deletes it there; the PDF and record stay on this PC and in Google Drive."""
+
+    API = "https://api.webflow.com/v2"
+
+    def __init__(self, token, site_id, form_name, keep_days=30, interval=60):
+        super().__init__(daemon=True)
+        self.token, self.site_id, self.form_name = token, site_id, form_name
+        self.keep_days, self.interval = keep_days, interval
+        self.problem = None
+        self.last_check = None
+        self.wake = threading.Event()
+        self.ids_file = SETTINGS["data_folder"] / WEBSITE_IMPORTED_IDS
+        self.form_ids, self.forms_checked = [], 0.0
+
+    def call(self, path, method="GET"):
+        req = urllib.request.Request(self.API + path, method=method,
+                                     headers={"Authorization": f"Bearer {self.token}",
+                                              "Accept": "application/json",
+                                              "User-Agent": "TFC-Guest-Kiosk/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                body = resp.read()
+                return json.loads(body) if body else {}
+        except urllib.error.HTTPError as e:
+            if e.code == 401:
+                raise RuntimeError("Webflow refused the api_token in settings.ini (HTTP 401). Make a new site token.")
+            if e.code == 403:
+                raise RuntimeError("The Webflow api_token needs Forms read and write access (HTTP 403).")
+            if e.code == 404 and method == "DELETE":
+                return {}                            # already gone
+            if e.code == 429:
+                raise RuntimeError("Webflow asked the kiosk to slow down (HTTP 429). It will try again.")
+            raise RuntimeError(f"Webflow returned HTTP {e.code}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            raise RuntimeError(f"couldn't reach Webflow ({getattr(e, 'reason', e)})")
+        except ValueError:
+            raise RuntimeError("Webflow's reply wasn't readable.")
+
+    def guest_forms(self):
+        """The form ids named form_name. Webflow keeps one per domain (webflow.io, tenandfit.com, www)."""
+        if self.form_ids and time.time() - self.forms_checked < 3600:
+            return self.form_ids
+        ids, offset = [], 0
+        while True:
+            page = self.call(f"/sites/{self.site_id}/forms?limit=100&offset={offset}")
+            forms = page.get("forms") or []
+            ids += [f["id"] for f in forms if (f.get("displayName") or "").strip() == self.form_name]
+            offset += len(forms)
+            if not forms or offset >= (page.get("pagination") or {}).get("total", 0):
+                break
+        if not ids:
+            raise RuntimeError(f'No form named "{self.form_name}" on the Webflow site yet. Publish the page '
+                               f"with the guest form, or check form_name in settings.ini.")
+        self.form_ids, self.forms_checked = ids, time.time()
+        return ids
+
+    def submissions(self, form_id):
+        offset = 0
+        while True:
+            page = self.call(f"/forms/{form_id}/submissions?limit=100&offset={offset}")
+            items = page.get("formSubmissions") or []
+            yield from items
+            offset += len(items)
+            if not items or offset >= (page.get("pagination") or {}).get("total", 0):
+                break
+
+    @staticmethod
+    def payload(sub):
+        data = sub.get("formResponse") or sub.get("data") or {}
+        text = next((v for k, v in data.items() if k.strip().lower() == "payload"), None)
+        if not text:
+            raise BadInput("the submission has no payload field")
+        try:
+            raw = json.loads(text)
+        except ValueError:
+            raise BadInput("the payload wasn't readable (cut short?)")
+        if not isinstance(raw, dict):
+            raise BadInput("the payload wasn't readable")
+        raw["received_at"] = sub.get("dateSubmitted") or ""
+        return raw
+
+    def imported_ids(self):
+        try:
+            return set(self.ids_file.read_text(encoding="utf-8").split())
+        except OSError:
+            return set()
+
+    def check_once(self):
+        done = self.imported_ids()
+        now = datetime.now(timezone.utc)
+        new = 0
+        for form_id in self.guest_forms():
+            for sub in list(self.submissions(form_id)):
+                sid = str(sub.get("id") or "")
+                if not sid:
+                    continue
+                if sid not in done:
+                    self.import_one(sid, sub)
+                    done.add(sid)
+                    new += 1
+                    continue
+                try:      # imported earlier: delete it from Webflow once it's older than keep_days
+                    when = datetime.fromisoformat(str(sub.get("dateSubmitted", "")).replace("Z", "+00:00"))
+                except ValueError:
+                    continue
+                if self.keep_days >= 0 and (now - when).days >= self.keep_days:
+                    self.call(f"/form_submissions/{sid}", method="DELETE")
+        return new
+
+    def import_one(self, sid, sub):
+        raw = {}
+        try:
+            raw = self.payload(sub)
+            record_id = import_website_form(raw)
+            log(f"Website form imported from Webflow ({record_id})")
+        except BadInput as e:
+            folder = SETTINGS["data_folder"] / WEBSITE_REJECTED
+            folder.mkdir(parents=True, exist_ok=True)
+            keep = dict(raw) if raw else {"webflow_submission": sub}
+            keep["_rejected_because"] = str(e)
+            (folder / f"{sid}.json").write_text(json.dumps(keep, indent=2), encoding="utf-8")
+            log(f"Website form {sid} rejected ({e}); saved in {WEBSITE_REJECTED}")
+        with self.ids_file.open("a", encoding="utf-8") as f:
+            f.write(sid + "\n")
+
+    def run(self):
+        while True:
+            try:
+                self.check_once()
+                self.problem = None
+            except Exception as e:
+                self.problem = str(e)
+                log(f"Website forms: {e}")
+            self.last_check = datetime.now()
+            self.wake.wait(self.interval)
+            self.wake.clear()
+
+
 # ---------------------------------------------------------------- web server
 def form_page():
     s = SETTINGS
@@ -1007,7 +1189,7 @@ def status_page():
         warn.append(f"Club Automation sending is off. {queued} form(s) are queued for it.")
     elif SENDER and SENDER.problem:
         warn.append(f"Club Automation: {escape(SENDER.problem)}")
-    if s["website_enabled"]:
+    if s["website_enabled"] or s["webflow_enabled"]:
         if IMPORTER and IMPORTER.problem:
             warn.append(f"Website forms: {escape(IMPORTER.problem)}")
         rejected = s["data_folder"] / WEBSITE_REJECTED
@@ -1015,14 +1197,15 @@ def status_page():
         if n_rejected:
             warn.append(f"{n_rejected} website form(s) couldn't be saved; see data\\{WEBSITE_REJECTED}.")
     if any(x.get("waiver_matches_kiosk") is False for x in recent):
-        warn.append("A recent website form showed different waiver wording than the kiosk. Make the WAIVER TEXT "
-                    "in website_form.html and kiosk_form.html match.")
+        warn.append("A recent website form showed different waiver wording than the kiosk. Build the website "
+                    "form again from kiosk_form.html and paste it into the website.")
     warnings = "".join(f"<p class=warn>{w}</p>" for w in warn)
     web_today = sum(1 for x in recent if x.get("kiosk") == "website" and x.get("signed_at", "").startswith(date.today().isoformat()))
     web_html = ""
-    if s["website_enabled"]:
+    if s["website_enabled"] or s["webflow_enabled"]:
         checked = f"{IMPORTER.last_check:%I:%M %p}".lstrip("0") if IMPORTER and IMPORTER.last_check else "not yet"
-        web_html = (f"<h2>Website forms</h2><p>Collecting from the Google Sheet every minute. Last checked: "
+        source = "Webflow" if s["webflow_enabled"] else "the Google Sheet"
+        web_html = (f"<h2>Website forms</h2><p>Collecting from {source} every minute. Last checked: "
                     f"<b>{checked}</b> &nbsp; From the website today: <b>{web_today}</b></p>")
     def who(r):
         return escape(f"{r.get('rp_first_name', '?')} {r.get('rp_last_name', '')}".strip())
@@ -1148,9 +1331,19 @@ def main():
         log("  Club Automation sending is ON: queued forms are sent every minute.")
     else:
         log("  Club Automation sending is off (send_to_club_automation = no). Forms are queued.")
-    if SETTINGS["website_enabled"]:
+    global IMPORTER
+    if SETTINGS["webflow_enabled"]:
+        if SETTINGS["website_enabled"]:
+            log("  Website forms: [webflow] and [website] are both on. Using Webflow; set [website] enabled = no.")
+        if SETTINGS["webflow_token"] and SETTINGS["webflow_site_id"]:
+            IMPORTER = WebflowImporter(SETTINGS["webflow_token"], SETTINGS["webflow_site_id"],
+                                       SETTINGS["webflow_form_name"], SETTINGS["webflow_keep_days"])
+            IMPORTER.start()
+            log("  Website forms: collecting from Webflow every minute.")
+        else:
+            log("  Website forms: fill in api_token and site_id under [webflow] in settings.ini.")
+    elif SETTINGS["website_enabled"]:
         if SETTINGS["website_url"] and SETTINGS["website_key"]:
-            global IMPORTER
             IMPORTER = WebsiteImporter(SETTINGS["website_url"], SETTINGS["website_key"])
             IMPORTER.start()
             log("  Website forms: collecting from the Google Sheet every minute.")

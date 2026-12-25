@@ -4,12 +4,14 @@ It takes the website form (same fields, waiver and checks as the iPad) and gives
 the site's Schedule Your Visit form: beige page, navy text, Montserrat headings, Figtree text,
 2px navy field borders, and a wide layout (up to 1180px).
 
-    python build_site_form.py ../Programs/kiosk_form.html site_form.html
+    python build_site_form.py <kiosk_form.html> <out.html>            sends to the Google Sheet
+    python build_site_form.py --webflow <kiosk_form.html> <out.html>  sends to Webflow form submissions
 """
 import re
 import sys
 
 import build_website_form as web
+import build_webflow_form as wf
 
 sub = web.sub
 
@@ -135,15 +137,20 @@ def compact(html):
     return html.replace("\0WAIVER\0", waiver)
 
 
-def build(src):
-    html = theme(web.build(src))
-    html = sub(html, """<!-- TFC guest form for the website. Paste this whole file into a Squarespace Code Block
+def build(src, webflow=False):
+    html = wf.build(src) if webflow else web.build(src)
+    html = theme(html)
+    if not webflow:
+        html = sub(html, """<!-- TFC guest form for the website. Paste this whole file into a Squarespace Code Block
      (Display Source off).""", """<!-- TFC guest form for the Webflow site (Guest Form page). Paste this whole file into the
      page's Code Embed. Sends to the Google Sheet.""")
     return compact(html)
 
 
 if __name__ == "__main__":
-    out = build(sys.argv[1])
-    open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(out)
-    print(f"Wrote {sys.argv[2]} ({len(out):,} characters; a Webflow Code Embed holds up to 50,000)")
+    args = sys.argv[1:]
+    webflow = "--webflow" in args
+    args = [a for a in args if a != "--webflow"]
+    out = build(args[0], webflow)
+    open(args[1], "w", encoding="utf-8", newline="\n").write(out)
+    print(f"Wrote {args[1]} ({len(out):,} characters; a Webflow Code Embed holds up to 50,000)")

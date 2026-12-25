@@ -6,7 +6,33 @@ The program saves a signed PDF, copies it to Google Drive, and updates the guest
 
 The code was written with Claude, an AI model from Anthropic.
 
-**This is version 1.** Website forms wait in a Google Sheet until the program collects them.
+## Versions
+
+| Version | Website forms wait in | Status |
+|---|---|---|
+| v1 | A Google Sheet, through Google Apps Script | Live |
+| v2 (this one) | Webflow form submissions. No Google Sheet. | Built, not installed yet |
+
+To see v1, open the commit named "Version 1" in the commit history.
+
+## Update the PC from v1 to v2
+
+1. On this page, click **Code**, then **Download ZIP**. Unzip it.
+2. Close the kiosk window on the PC.
+3. Make a copy of the whole `digital guest registry` folder, in case you need to go back.
+4. Copy `Programs`, `Tools` and `Setup` from the ZIP into the folder. Replace the old files.
+   Do not touch `settings.ini`, `data` or `logs`.
+5. Open `settings.ini` in Notepad. Add the `[webflow]` part from `settings.example.ini` at the end.
+   Paste the Webflow API token after `api_token =`.
+6. Leave `[website] enabled = yes` and `[webflow] enabled = no` for now. Start the kiosk and check
+   that the iPads still work.
+7. In Webflow, delete any test forms under **Forms > TFC Guest Form**. The program would import them.
+8. Publish the new Webflow form on the website. New forms now wait in Webflow.
+9. Wait 5 minutes, so the program collects the last forms from the Google Sheet.
+10. Set `[website] enabled = no` and `[webflow] enabled = yes`. Restart the kiosk.
+11. Send one test form from the website. Check the PDF, Google Drive and Club Automation.
+
+If both parts say `yes`, the program collects from Webflow only.
 
 ## What the form asks
 
@@ -163,19 +189,47 @@ under `[kiosk]` in `settings.ini`. Guest forms don't make a follow-up list.
 
 ## Website forms
 
-Guests can also fill out the form on the club website. Website forms wait in a Google Sheet, which a
-Google Apps Script fills. When `[website] enabled = yes`, the kiosk collects them every minute and
-saves each one exactly like an iPad form: a PDF in `Liability Forms` (marked **Signed on: Website
-form**, dated when the guest submitted it, with the exact waiver wording they read), then Club
-Automation. The status page shows when it last checked.
+Guests can also fill out the form on the club website. It's the same form, with the same waiver
+and signature box. The kiosk collects website forms every minute and saves each one exactly like an
+iPad form: a PDF in `Liability Forms` (marked **Signed on: Website form** and dated when the guest
+submitted it), then Club Automation. The status page shows when it last checked.
 
-| File in `Website` | What it is |
+**How the Webflow page is built.** The page has two parts:
+
+- A Code Embed that holds `Website/webflow_form.html`. This is the form guests see.
+- A hidden Webflow form block. It receives each form, so Webflow stores it as a form submission.
+  Its names must be exact:
+
+| Part | Setting |
 |---|---|
-| `site_form.html` | The form for the Webflow site. Paste it into a Code Embed. |
-| `website_form.html` | The first website form, made for Squarespace. |
-| `build_site_form.py`, `build_website_form.py` | Make those two files from `kiosk_form.html`. |
+| Div around the form block | ID `tfc-wf`, class `tfc-wf-hidden` (display: none) |
+| Form | Name `TFC Guest Form`, ID `tfc-wf-form`, method POST |
+| Text area | Name `payload`, ID `tfc-wf-payload`, not required |
 
-The Google Apps Script itself is not in this repository. It is in the club's Google account.
+Forms wait in Webflow under **Forms > TFC Guest Form**. Turn it on in `settings.ini`:
+
+```
+[webflow]
+enabled = yes
+api_token = (Webflow site API token with Forms: Read and write. Secret.)
+site_id = 6af36cd1dad518c40b9d6b07
+form_name = TFC Guest Form
+keep_days = 30
+```
+
+The kiosk deletes each form from Webflow `keep_days` days after it was submitted. The PDF and
+record stay on this PC and in Google Drive. The form sends only a fingerprint of the waiver
+wording. If it doesn't match `kiosk_form.html`, the status page shows a warning. Build the file
+again and paste it into the Code Embed:
+
+```
+cd Website
+python build_site_form.py --webflow ../Programs/kiosk_form.html webflow_form.html
+```
+
+**Going back to v1.** Forms can still wait in the Google Sheet, under `[website]` in
+`settings.ini`. `python build_site_form.py ../Programs/kiosk_form.html site_form.html` makes the
+matching website form.
 
 ## Club Automation
 
