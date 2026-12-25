@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Guest Sign-In">
+<meta name="format-detection" content="telephone=no">
+<title>Guest Sign-In</title>
+<style>
+  :root {
+    --navy: #14325c; --navy-2: #1f4a85; --ink: #1d232b; --muted: #5d6673; --line: #d6dbe2;
+    --bg: #f3f5f8; --card: #ffffff; --accent: #2e7d4f; --danger: #b3261e; --focus: #3b82f6;
+    --pick: #e9f0fa;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 18px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { overscroll-behavior: none; }
+  header { background: var(--navy); color: #fff; padding: 22px 28px; display: flex;
+    align-items: center; justify-content: space-between; gap: 16px; position: sticky; top: 0; z-index: 5; }
+  header h1 { margin: 0; font-size: 24px; font-weight: 650; }
+  header p { margin: 2px 0 0; opacity: .85; font-size: 16px; }
+  .restart { background: transparent; border: 1.5px solid rgba(255,255,255,.6); color: #fff;
+    border-radius: 10px; padding: 10px 16px; font-size: 16px; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 20px 120px; }
+  section.card { background: var(--card); border-radius: 16px; padding: 22px 24px 8px; margin-bottom: 18px;
+    box-shadow: 0 1px 2px rgba(20,40,70,.06), 0 2px 10px rgba(20,40,70,.05); }
+  h2 { margin: 0 0 4px; font-size: 21px; color: var(--navy); }
+  h2 small { font-weight: 500; color: var(--muted); font-size: 16px; }
+  .hint { margin: 0 0 14px; color: var(--muted); font-size: 16px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+  .grid .full { grid-column: 1 / -1; }
+  .grid-3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 0 18px; }
+  .grid-phones { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 18px; }
+  label { display: block; margin-bottom: 14px; font-weight: 600; font-size: 16px; }
+  .opt { color: var(--muted); font-weight: 400; }
+  input[type=text], input[type=email], input[type=tel], input[type=date], select {
+    display: block; width: 100%; margin-top: 6px; padding: 14px 14px; font-size: 19px; color: var(--ink);
+    border: 1.5px solid var(--line); border-radius: 10px; background: #fff; -webkit-appearance: none; appearance: none;
+    min-height: 54px; font-family: inherit; }
+  select { background-image: linear-gradient(45deg, transparent 50%, #5d6673 50%), linear-gradient(135deg, #5d6673 50%, transparent 50%);
+    background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat; }
+  input:focus, select:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(59,130,246,.18); }
+  .invalid { border-color: var(--danger) !important; }
+  .question { font-weight: 600; font-size: 16px; margin: 4px 0 0; }
+
+  /* big tap-to-choose buttons */
+  .seg { display: grid; gap: 10px; margin: 8px 0 16px; }
+  .seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
+  .seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  .prow input[readonly] { background: #eef1f5; color: #3d4652; }
+  .p-reg .prow { grid-template-columns: minmax(0, 1.4fr) 170px minmax(0, 1.4fr) minmax(0, 1.35fr) 40px; }
+  .prow select { padding-right: 30px; }
+  .prow.signer { background: #f3f7fc; border-radius: 10px; padding: 8px; margin: 0 -8px 10px; }
+  #rows .c-grade, #rows.mode-guest .c-class { display: none; }   /* school grade is no longer asked */
+  .seg.cols-4 { grid-template-columns: repeat(4, 1fr); }
+  .seg.gender { grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0 0; }
+  .gender-field { margin-bottom: 14px; }
+  .gender-label { font-weight: 600; font-size: 16px; }
+  .seg label { margin: 0; position: relative; font-weight: 600; }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg span { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    min-height: 54px; padding: 10px 8px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; font-size: 17px; }
+  .seg span small { font-weight: 400; color: var(--muted); font-size: 14px; margin-top: 2px; line-height: 1.25; }
+  .seg input:checked + span { border-color: var(--navy); background: var(--pick); box-shadow: inset 0 0 0 1.5px var(--navy); color: var(--navy); }
+  .seg.invalid span { border-color: var(--danger); }
+
+  /* extra participants: one row per person, like the table on the paper form */
+  .prow { display: grid; grid-template-columns: minmax(0, 2fr) 170px minmax(0, 1.35fr) 40px;
+    gap: 10px; align-items: center; margin-bottom: 10px; }
+  .prow.head { margin-bottom: 4px; font-weight: 600; font-size: 15px; color: var(--muted); }
+  .prow input[type=text], .prow input[type=date], .prow select { margin-top: 0; font-size: 17px; padding: 12px 10px; }
+  .prow .seg.gender { grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
+  .prow .seg span { font-size: 16px; padding: 8px 4px; }
+  .mini { display: none; font-weight: 600; font-size: 14px; color: var(--muted); margin: 6px 0 4px; }
+  .btn-remove { background: none; border: none; color: var(--danger); font-size: 22px; font-weight: 600; padding: 6px; line-height: 1; }
+  .btn-remove.spacer { visibility: hidden; }
+  .btn-add { width: 100%; border: 1.5px dashed var(--navy-2); color: var(--navy-2); background: #fff; border-radius: 12px;
+    padding: 16px; font-size: 18px; font-weight: 600; margin-bottom: 16px; }
+  .btn-add:disabled { opacity: .4; }
+  .notice { background: #eef4fc; border-left: 4px solid var(--navy-2); padding: 12px 14px; border-radius: 8px;
+    margin: 0 0 16px; font-size: 16px; font-weight: 600; }
+  .waiver { border: 1.5px solid var(--line); border-radius: 10px; padding: 6px 18px 4px; height: 460px;
+    overflow-y: auto; -webkit-overflow-scrolling: touch; background: #fbfcfd; font-size: 16px; line-height: 1.55;
+    margin-bottom: 8px; }
+  .waiver p { margin: 12px 0; }
+  .waiver p.head { margin-bottom: -6px; font-weight: 700; }
+  .agree-box { border-top: 1.5px solid var(--line); margin-top: 18px; padding: 8px 0 10px; }
+  .agree-box .check { font-weight: 600; }
+  .check.invalid span { color: var(--danger); }
+  .check.invalid input { outline: 2px solid var(--danger); outline-offset: 2px; }
+  .areas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 14px; }
+  .areas label { margin: 0; position: relative; }
+  .areas input { position: absolute; opacity: 0; pointer-events: none; }
+  .areas span { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 10px 14px; border: 1.5px solid var(--line);
+    border-radius: 10px; background: #fff; font-size: 17px; font-weight: 600; }
+  .areas span::before { content: ""; width: 22px; height: 22px; flex: none; border: 1.5px solid #9aa4b2; border-radius: 5px; background: #fff; }
+  .areas input:checked + span { border-color: var(--navy); background: var(--pick); color: var(--navy); }
+  .areas input:checked + span::before { background: var(--navy); border-color: var(--navy);
+    box-shadow: inset 0 0 0 4px #fff; }
+  .scroll-hint { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .check { display: flex; gap: 14px; align-items: flex-start; font-weight: 500; padding: 10px 0; margin: 0; }
+  .check input { width: 30px; height: 30px; flex: none; margin: 0; accent-color: var(--navy); }
+  .sig-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .sig-date { font-size: 16px; color: var(--muted); }
+  .sig-date b { color: var(--ink); }
+  .sig-wrap { position: relative; border: 1.5px dashed #9aa4b2; border-radius: 12px; background: #fff;
+    height: 210px; margin-top: 8px; touch-action: none; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; border-radius: 12px; }
+  .sig-line { position: absolute; left: 24px; right: 24px; bottom: 44px; border-bottom: 1.5px solid #c5ccd6; pointer-events: none; }
+  .sig-x { position: absolute; left: 26px; bottom: 50px; color: #9aa4b2; font-size: 22px; pointer-events: none; }
+  .sig-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #a3acb8; font-size: 18px; pointer-events: none; }
+  .sig-tools { display: flex; justify-content: space-between; align-items: center; margin: 8px 0 14px; }
+  .btn-link { background: none; border: none; color: var(--navy-2); font-size: 17px; padding: 8px 4px; font-weight: 600; }
+  .submit-bar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(243,245,248,.96);
+    border-top: 1px solid var(--line); padding: 14px 20px calc(14px + env(safe-area-inset-bottom)); z-index: 5; }
+  .submit-bar .inner { max-width: 860px; margin: 0 auto; display: flex; gap: 16px; align-items: center; }
+  .error { flex: 1; color: var(--danger); font-weight: 600; font-size: 16px; }
+  .submit { margin-left: auto; background: var(--accent); color: #fff; border: none; border-radius: 12px;
+    padding: 17px 34px; font-size: 20px; font-weight: 650; min-width: 220px; }
+  .submit:disabled { opacity: .55; }
+  .hidden { display: none !important; }
+  .done { position: fixed; inset: 0; background: var(--navy); color: #fff; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; padding: 40px; z-index: 20; }
+  .done .tick { width: 110px; height: 110px; border-radius: 50%; background: var(--accent); display: flex;
+    align-items: center; justify-content: center; font-size: 64px; margin-bottom: 26px; }
+  .done h2 { color: #fff; font-size: 34px; margin: 0 0 10px; }
+  .done p { font-size: 21px; opacity: .9; margin: 0; }
+  .idle { position: fixed; inset: 0; background: rgba(15,25,40,.6); display: flex; align-items: center;
+    justify-content: center; z-index: 30; }
+  .idle .box { background: #fff; border-radius: 18px; padding: 30px 34px; text-align: center; max-width: 440px; }
+  .idle h2 { margin-bottom: 8px; }
+  .idle button { margin-top: 18px; background: var(--navy); color: #fff; border: none; border-radius: 12px;
+    padding: 15px 30px; font-size: 19px; font-weight: 600; }
+  @media (max-width: 700px) {
+    .grid, .grid-3, .grid-phones, .seg.cols-2, .seg.cols-3, .areas { grid-template-columns: 1fr; }
+    .prow, .p-reg .prow { grid-template-columns: 1fr; border: 1.5px solid var(--line); border-radius: 12px; padding: 10px 12px; gap: 4px; }
+    .prow.head { display: none; }
+    .mini { display: block; }
+    .btn-remove { justify-self: end; }
+    .seg.cols-4 { grid-template-columns: 1fr 1fr; }
+    header h1 { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="club"></h1><p>Guest agreement, registration and waiver</p></div>
+  <button type="button" class="restart" id="restart">Start over</button>
+</header>
+
+<main>
+<form id="form" autocomplete="off" novalidate>
+  <section class="card">
+    <h2>Today's visit</h2>
+    <p class="hint">Choose one.</p>
+    <div class="seg cols-2" id="seg-visit">
+      <label><input type="radio" name="visit_type" value="guest"><span>Guest<small>First time or Touring the club</small></span></label>
+      <label><input type="radio" name="visit_type" value="registration"><span>Registering interest<small>Booking a court or signing up for a class</small></span></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Adult / Parent / Guardian <small>(Responsible Party)</small></h2>
+    <p class="hint">The adult filling in and signing this form. Signing up a child? Enter <b>your</b> details here and add your child under Extra participants.</p>
+    <div class="grid">
+      <label>First name<input type="text" name="rp_first_name" autocapitalize="words" maxlength="50"></label>
+      <label>Last name<input type="text" name="rp_last_name" autocapitalize="words" maxlength="50"></label>
+      <label>Birthday<input type="date" name="rp_dob"></label>
+      <div class="gender-field"><div class="gender-label">Gender</div>
+        <div class="seg gender" id="seg-rp-gender">
+          <label><input type="radio" name="rp_gender" value="M"><span>Male</span></label>
+          <label><input type="radio" name="rp_gender" value="F"><span>Female</span></label>
+          <label><input type="radio" name="rp_gender" value="U"><span>Unspecified</span></label>
+        </div></div>
+      <label class="full">Email <span class="opt">(for billing)</span><input type="email" name="email" inputmode="email" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="100"></label>
+      <label class="full">Address &amp; Apt #<input type="text" name="street" maxlength="100"></label>
+    </div>
+    <div class="grid-3">
+      <label>City<input type="text" name="city" autocapitalize="words" maxlength="60"></label>
+      <label>State<select name="state"><option value="AL">AL</option><option value="AK">AK</option><option value="AZ">AZ</option><option value="AR">AR</option><option value="CA">CA</option><option value="CO">CO</option><option value="CT">CT</option><option value="DE">DE</option><option value="DC">DC</option><option value="FL">FL</option><option value="GA">GA</option><option value="HI">HI</option><option value="ID">ID</option><option value="IL" selected>IL</option><option value="IN">IN</option><option value="IA">IA</option><option value="KS">KS</option><option value="KY">KY</option><option value="LA">LA</option><option value="ME">ME</option><option value="MD">MD</option><option value="MA">MA</option><option value="MI">MI</option><option value="MN">MN</option><option value="MS">MS</option><option value="MO">MO</option><option value="MT">MT</option><option value="NE">NE</option><option value="NV">NV</option><option value="NH">NH</option><option value="NJ">NJ</option><option value="NM">NM</option><option value="NY">NY</option><option value="NC">NC</option><option value="ND">ND</option><option value="OH">OH</option><option value="OK">OK</option><option value="OR">OR</option><option value="PA">PA</option><option value="RI">RI</option><option value="SC">SC</option><option value="SD">SD</option><option value="TN">TN</option><option value="TX">TX</option><option value="UT">UT</option><option value="VT">VT</option><option value="VA">VA</option><option value="WA">WA</option><option value="WV">WV</option><option value="WI">WI</option><option value="WY">WY</option></select></label>
+      <label>ZIP<input type="text" name="zip" inputmode="numeric" maxlength="10"></label>
+    </div>
+    <div class="grid-phones">
+      <label>Cell phone<input type="tel" name="cell_phone" inputmode="tel" maxlength="20"></label>
+      <label>Home phone <span class="opt">(optional)</span><input type="tel" name="home_phone" inputmode="tel" maxlength="20"></label>
+      <label>Work phone <span class="opt">(optional)</span><input type="tel" name="work_phone" inputmode="tel" maxlength="20"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Emergency contact</h2>
+    <p class="hint">Someone we can call if there's an emergency.</p>
+    <div class="grid">
+      <label class="full">Name<input type="text" name="emergency_name" autocapitalize="words" maxlength="80"></label>
+      <label>Relationship<input type="text" name="emergency_relationship" maxlength="40" placeholder="e.g. Spouse, Parent, Friend"></label>
+      <label>Phone<input type="tel" name="emergency_phone" inputmode="tel" maxlength="20"></label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 id="p-title">Extra participants <small>(optional)</small></h2>
+    <p class="hint" id="p-hint">Anyone else using the club under this agreement, such as your children. Leave blank if it's just you.</p>
+    <div class="prow head"><div>Participant name</div><div>Gender</div><div>Birthday</div><div id="p-col4" class="hidden">Class interest</div><div></div></div>
+    <div class="prow signer hidden" id="signer-row">
+      <div><div class="mini">Participant name</div><input type="text" id="signer-name" readonly tabindex="-1" placeholder="Your name (from above)" aria-label="Your name"></div>
+      <div><div class="mini">Gender</div><input type="text" id="signer-gender" readonly tabindex="-1" placeholder="From above" aria-label="Your gender"></div>
+      <div><div class="mini">Birthday</div><input type="text" id="signer-dob" readonly tabindex="-1" placeholder="Your birthday (from above)" aria-label="Your birthday"></div>
+      <div><div class="mini">Class interest</div><select id="signer-class" aria-label="Your class interest"><option value="">Select</option><option>Kids Tennis</option><option>Adult Tennis</option><option>Pickleball</option><option>None</option></select></div>
+      <div></div>
+    </div>
+    <div id="rows" class="mode-guest"></div>
+    <button type="button" class="btn-add" id="add">+ Add another participant</button>
+    <p class="notice" id="fees"></p>
+  </section>
+
+  <section class="card" id="interests-card">
+    <h2>Interests <small>(optional)</small></h2>
+    <div class="question">What are you interested in?</div>
+    <div class="areas" id="areas"></div>
+    <div class="grid">
+      <label class="full">Other interest<input type="text" name="area_other" maxlength="80"></label>
+      <label>How did you hear about TFC?<input type="text" name="heard_about" maxlength="150"></label>
+      <label>Referred by member<input type="text" name="referred_by" autocapitalize="words" maxlength="80"></label>
+    </div>
+  </section>
+
+  <!-- =========================== WAIVER TEXT ===========================
+       The agreement wording guests read and sign. Edit the text between the
+       "script" line just below this note and the closing "/script" line after the text.
+       - Plain text only. Each line is a paragraph; blank lines are ignored.
+       - "Payment: ..." style labels and short heading lines (like "Make-up Policy") show in bold.
+       - After editing: save, change waiver_version in settings.ini, and restart the kiosk.
+         Every signed PDF records the version and a fingerprint of this exact text.
+       ===================================================================== -->
+<script type="text/plain" id="waiver-text">
+I hereby release The Tennis and Fitness Centre, and its owners, employees and agents, from any and all liability for any damage or injury, which may be received while utilizing the equipment and facilities and assume all risk for claims arising from the use of said equipment and facilities.
+
+Each person, by using the Club and its facilities, represents that she or he is in good physical condition and is able to use the equipment, facilities and services provided, accepts these risks and assumes full responsibility for any injuries or damages to herself or himself, to any minors or guests in, on or about Club and its premises, and agrees to abide by all rules and regulations currently in effect at the Club. Each person, including minors, who uses the Club, hereby and forever releases and discharges the Club, its owners, employees and agents from any and all claims, demands, damages, rights or causes of action present or future, whether the same be known or unknown, anticipated or unanticipated, resulting from or arising out of the use or intended use of the facilities and equipment thereof and agrees to pay all attorney fees and other expenses incurred by the Club in connection therewith. Adult/Parent/Guardian signatory represents and warrants that they are authorized to enter into this agreement on behalf of all participants who will use the Club under this Agreement.
+
+Payment: The Responsible Party listed above shall be billed and shall pay all fees shown herein and is also liable for payment in full for any entry fees, court fees, program fees, and activity fees in advance of use for him/herself and others linked to the account. A credit card or bank account will be kept on file. A statement will be emailed on the 1st of the month and any items left unpaid at the end of the month will be charged automatically to the method of payment on file on the 8th. In the event that the Responsible Party fails to pay any amounts owed prior to usage, all Adults listed shall be jointly and severally responsible for payment of all amounts due under agreement and authorize Club usage by all minors listed herein. Balances which are over 30 days past due are subject to a 1.5% monthly service fee (Annual rate 19.6%). Failed bank drafts, checks, credit card or other payments are subject to a service charge of up to $50 per incident. In addition to other rights the Club shall have, Club reserves the right to: 1) Collect the current and past due balance in any subsequent month; 2) Collect the entire balance due for any fee, service or program immediately; 3) At any time, including immediately, suspend all Club Usage by Guest/Participant; and 4) Recover from Responsible Party any and all outstanding balances, penalties, collection fees, attorney fees, usage fees, and court costs as allowed by law.
+
+Make-up Policy
+Kids Classes: All players must attend the actual class (level, day and time) for which they register. In order to make sure we have adequate numbers of coaches and courts available and to avoid overcrowding of classes, players may attend a make-up class at the same level with 24 hour notice AND PRE-APPROVAL from the Tennis Program Director. A maximum of 1 makeup classes per session will be allowed. Absolutely no drop-in make-ups will be permitted.
+
+Adult Classes: All players must attend the actual class (level, day and time) for which they register. In order to make sure we have adequate numbers of coaches and courts available and to avoid overcrowding of classes, players may attend a make-up class at the same level with 24 hour notice AND PRE-APPROVAL from the Tennis Program Director. A maximum of 1 makeup classes per session will be allowed. Absolutely no drop-in make-ups will be permitted.
+
+Refund Policy: There will be no refunds or credits for missed classes. See website for more information.
+
+Photography Release: Participants hereby agree to have their picture taken and maintained by the Club for identification purposes. Guest/Participant also agrees that Images (photos or videos) may be taken in the club and used in any medium including but not limited to print and electronic (e.g., Internet) for purposes of advertising, trade, display, exhibition or editorial use. Guest/Participant hereby releases the Club, Photographers, its directors, officers, employees and assigns from and against any and all claims, demands, actions, causes of actions, suits, costs, expenses, liabilities and damages whatsoever that Guest/Participant may hereafter have in connection with the Images.
+
+Severability: If any clause, phrase, provision or portion of this Agreement shall be determined to be invalid or unenforceable under applicable law or ordinance, such event shall not affect, impair or render invalid or unenforceable the remainder of this Agreement or any other clause, phrase, provision or portion hereof, nor shall it affect the applicability of any clause, provision or portion hereof to other persons or circumstances, and the Agreement shall be interpreted in accordance with such law or ordinance.
+</script>
+  <section class="card">
+    <h2 id="waiver-title"></h2>
+    <p class="hint" id="waiver-subtitle"></p>
+    <div class="waiver" id="waiver-box">
+      <div id="waiver"></div>
+      <div class="agree-box">
+        <label class="check" id="agree-waiver-label"><input type="checkbox" name="agree_waiver"><span>I have read and accept all of the terms of this agreement, for myself and on behalf of all participants listed above.</span></label>
+        <label class="check" id="agree-esign-label"><input type="checkbox" name="agree_esign"><span>I agree to sign electronically. My electronic signature has the same effect as a handwritten one.</span></label>
+      </div>
+    </div>
+    <p class="scroll-hint" id="scroll-hint">Scroll to the end of the agreement to accept it.</p>
+  </section>
+
+  <section class="card">
+    <div class="sig-head"><h2>Signature</h2><div class="sig-date">Date: <b id="today"></b></div></div>
+    <p class="hint">Adult / parent / guardian: sign with your finger.</p>
+    <div class="sig-wrap" id="sig-wrap">
+      <canvas id="sig"></canvas>
+      <div class="sig-line"></div><div class="sig-x">✕</div>
+      <div class="sig-placeholder" id="sig-placeholder">Sign here</div>
+    </div>
+    <div class="sig-tools">
+      <span class="hint" style="margin:0">Use your finger or a stylus.</span>
+      <button type="button" class="btn-link" id="sig-clear">Clear signature</button>
+    </div>
+  </section>
+</form>
+</main>
+
+<div class="submit-bar">
+  <div class="inner">
+    <div class="error" id="error" role="alert"></div>
+    <button type="button" class="submit" id="submit">Submit</button>
+  </div>
+</div>
+
+<div class="done hidden" id="done">
+  <div class="tick">✓</div>
+  <h2>You're all set</h2>
+  <p>Thank you! Please let the front desk know you've finished.</p>
+</div>
+
+<div class="idle hidden" id="idle">
+  <div class="box">
+    <h2>Still there?</h2>
+    <p>This form will clear in <b id="idle-count">15</b> seconds to protect your information.</p>
+    <button type="button" id="idle-stay">I'm still here</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const CFG = /*__CONFIG__*/null || {clubName: "Guest Sign-In", waiverTitle: "Waiver", waiverSubtitle: "",
+               feesNotice: "", resetSeconds: 120, adultAge: 18,
+               grades: [], maxParticipants: 8};
+  const kiosk = new URLSearchParams(location.search).get("kiosk") || "ipad";
+  const $ = (id) => document.getElementById(id);
+  const form = $("form");
+  const field = (name) => form.elements[name];
+  const val = (name) => (field(name).value || "").trim();
+  const picked = (name) => { const el = form.querySelector(`input[name="${name}"]:checked`); return el ? el.value : ""; };
+  const isoToday = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+
+  // ---- static text
+  $("club").textContent = CFG.clubName;
+  $("waiver-title").textContent = CFG.waiverTitle;
+  $("waiver-subtitle").textContent = CFG.waiverSubtitle
+    ? CFG.waiverSubtitle.charAt(0).toUpperCase() + CFG.waiverSubtitle.slice(1) + ". Please read it all before signing."
+    : "Please read the full agreement before signing.";
+  // Waiver paragraphs, with "Payment:"-style labels and short heading lines in bold (built safely as text).
+  (function renderWaiver() {
+    const box = $("waiver");
+    $("waiver-text").textContent.split(/\n/).forEach(line => {
+      const text = line.trim();
+      if (!text) return;
+      const p = document.createElement("p");
+      const m = text.match(/^([A-Z][A-Za-z\/\- ]{2,30}):\s+(.*)$/);
+      if (m) {
+        const b = document.createElement("b"); b.textContent = m[1] + ": ";
+        p.appendChild(b); p.appendChild(document.createTextNode(m[2]));
+      } else if (text.length <= 40 && !/[.,;]$/.test(text) && /^[A-Z]/.test(text)) {
+        p.className = "head"; p.textContent = text;
+      } else {
+        p.textContent = text;
+      }
+      box.appendChild(p);
+    });
+  })();
+  $("areas").innerHTML = (CFG.areas || []).map(a =>
+    `<label><input type="checkbox" name="areas" value="${a.replace(/"/g, "&quot;")}"><span>${a.replace(/</g, "&lt;")}</span></label>`).join("");
+  $("fees").textContent = CFG.feesNotice;
+  $("fees").classList.toggle("hidden", !CFG.feesNotice);
+  function setDates() {
+    $("today").textContent = new Date().toLocaleDateString("en-US", {year: "numeric", month: "long", day: "numeric"});
+    form.querySelectorAll('input[type=date]').forEach(el => el.max = isoToday());
+  }
+
+  $("waiver-box").addEventListener("scroll", (e) => {
+    const w = e.target;
+    if (w.scrollTop + w.clientHeight >= w.scrollHeight - 30) $("scroll-hint").textContent = "Tick both boxes above to accept.";
+  });
+
+  // ---- ages
+  function ageFrom(dobStr) {
+    if (!dobStr) return null;
+    const d = new Date(dobStr + "T00:00:00"), t = new Date();
+    if (isNaN(d)) return null;
+    let a = t.getFullYear() - d.getFullYear();
+    if (t.getMonth() < d.getMonth() || (t.getMonth() === d.getMonth() && t.getDate() < d.getDate())) a--;
+    return a;
+  }
+
+  // ---- extra participants (all optional; a row that's left blank is ignored)
+  const gradeOptions = '<option value="">Select</option>' + CFG.grades.map(g => `<option>${g}</option>`).join("");
+  const CLASSES = CFG.classes || ["Kids Tennis", "Adult Tennis", "Pickleball", "None"];
+  const GENDER_NAMES = {M: "Male", F: "Female", U: "Unspecified"};
+  const genderOptions = '<option value="">Select</option>' + Object.entries(GENDER_NAMES).map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  const classOptions = '<option value="">Select</option>' + CLASSES.map(c => `<option>${c}</option>`).join("");
+  let rowSeq = 0;
+  function rows() { return Array.from(document.querySelectorAll("#rows .prow")); }
+  function refreshParticipants() {
+    $("add").disabled = rows().length >= CFG.maxParticipants;
+  }
+  function addRow(focus) {
+    const id = ++rowSeq;
+    const first = rows().length === 0;
+    const div = document.createElement("div");
+    div.className = "prow";
+    div.innerHTML = `
+      <div><div class="mini">Participant name</div><input type="text" data-f="name" autocapitalize="words" maxlength="80" aria-label="Participant name"></div>
+      <div><div class="mini">Gender</div><select data-f="gender" aria-label="Gender">${genderOptions}</select></div>
+      <div><div class="mini">Birthday</div><input type="date" data-f="dob" max="${isoToday()}" aria-label="Birthday"></div>
+      <div class="c-grade"><div class="mini">School grade</div><select data-f="grade" aria-label="School grade">${gradeOptions}</select></div>
+      <div class="c-class"><div class="mini">Class interest</div><select data-f="klass" aria-label="Class interest">${classOptions}</select></div>
+      <button type="button" class="btn-remove${first ? " spacer" : ""}" aria-label="Remove participant">✕</button>`;
+    div.querySelector(".btn-remove").addEventListener("click", () => { div.remove(); refreshParticipants(); touch(); });
+    $("rows").appendChild(div);
+    refreshParticipants();
+    if (focus) div.querySelector("[data-f=name]").focus();
+  }
+  $("add").addEventListener("click", () => addRow(true));
+
+  function rowData(div) {
+    return {name: div.querySelector("[data-f=name]").value.trim(), dob: div.querySelector("[data-f=dob]").value,
+            gender: div.querySelector("[data-f=gender]").value, grade: div.querySelector("[data-f=grade]").value,
+            klass: div.querySelector("[data-f=klass]").value};
+  }
+  const rowFilled = (d) => !!(d.name || d.dob || d.gender || (isReg() && d.klass));
+  function participants() {
+    const reg = isReg();
+    return rows().map(rowData).filter(rowFilled).map(d => ({name: d.name, dob: d.dob, gender: d.gender,
+      grade: "", class_interest: reg ? d.klass : ""}));
+  }
+
+  // ---- Guest vs Registering interest
+  function isReg() { return picked("visit_type") === "registration"; }
+  function syncSigner() {
+    $("signer-name").value = `${val("rp_first_name")} ${val("rp_last_name")}`.trim();
+    const dob = val("rp_dob");
+    $("signer-dob").value = dob ? `${dob.slice(5, 7)}/${dob.slice(8, 10)}/${dob.slice(0, 4)}` : "";
+    $("signer-gender").value = GENDER_NAMES[picked("rp_gender")] || "";
+  }
+  function refreshMode() {
+    const reg = isReg();
+    $("rows").className = reg ? "mode-reg" : "mode-guest";
+    $("p-title").closest("section").classList.toggle("p-reg", reg);
+    $("signer-row").classList.toggle("hidden", !reg);
+    $("p-title").innerHTML = reg ? "Program interests" : "Extra participants <small>(optional)</small>";
+    $("p-hint").textContent = reg
+      ? "Who's interested in a class or program? You're listed first. Add anyone else, such as your children."
+      : "Anyone else using the club under this agreement, such as your children. Leave blank if it's just you.";
+    $("p-col4").classList.toggle("hidden", !reg);
+    $("fees").classList.toggle("hidden", !reg || !CFG.feesNotice);   // the class fees note: Registering interest only
+    $("interests-card").classList.toggle("hidden", reg);
+    syncSigner();
+  }
+  form.querySelectorAll("input[name=visit_type]").forEach(el => el.addEventListener("change", refreshMode));
+  form.querySelectorAll("input[name=rp_gender]").forEach(el => el.addEventListener("change", syncSigner));
+  ["rp_first_name", "rp_last_name", "rp_dob"].forEach(n => {
+    field(n).addEventListener("input", syncSigner); field(n).addEventListener("change", syncSigner);
+  });
+
+  // ---- signature pad
+  const canvas = $("sig"), ctx = canvas.getContext("2d");
+  let strokes = 0, drawing = false, last = null;
+  function sizeCanvas() {
+    const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.lineWidth = 2.6; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.strokeStyle = "#0d1b2e";
+    strokes = 0; $("sig-placeholder").classList.remove("hidden");
+  }
+  function pos(e) { const r = canvas.getBoundingClientRect(); return {x: e.clientX - r.left, y: e.clientY - r.top}; }
+  canvas.addEventListener("pointerdown", (e) => {
+    e.preventDefault(); canvas.setPointerCapture(e.pointerId);
+    drawing = true; last = pos(e);
+    ctx.beginPath(); ctx.arc(last.x, last.y, 1.2, 0, Math.PI * 2); ctx.fillStyle = "#0d1b2e"; ctx.fill();
+    $("sig-placeholder").classList.add("hidden"); $("sig-wrap").classList.remove("invalid");
+    $("error").textContent = "";
+    touch();
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!drawing) return; e.preventDefault();
+    const p = pos(e);
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last = p;
+  });
+  const end = () => { if (drawing) { drawing = false; strokes++; } };
+  canvas.addEventListener("pointerup", end); canvas.addEventListener("pointercancel", end);
+  $("sig-clear").addEventListener("click", sizeCanvas);
+  window.addEventListener("resize", () => { if (!strokes) sizeCanvas(); });
+
+  function signaturePNG() {
+    // White background so the PDF never shows a transparent box.
+    const out = document.createElement("canvas");
+    out.width = canvas.width; out.height = canvas.height;
+    const o = out.getContext("2d");
+    o.fillStyle = "#fff"; o.fillRect(0, 0, out.width, out.height); o.drawImage(canvas, 0, 0);
+    return out.toDataURL("image/png");
+  }
+
+  // ---- validation and submit
+  const TEXT_FIELDS = ["rp_first_name", "rp_last_name", "rp_dob", "email", "street", "city", "state", "zip",
+                       "cell_phone", "home_phone", "work_phone", "emergency_name", "emergency_relationship", "emergency_phone"];
+  const REQUIRED = ["rp_first_name", "rp_last_name", "rp_dob", "email", "street", "city", "state", "zip",
+                    "cell_phone", "emergency_name", "emergency_relationship", "emergency_phone"];
+
+  function fail(msg, el) {
+    $("error").textContent = msg;
+    if (el) { el.classList.add("invalid"); el.scrollIntoView({behavior: "smooth", block: "center"}); }
+    return false;
+  }
+  form.addEventListener("input", (e) => {
+    const t = e.target;
+    if (t.classList) t.classList.remove("invalid");
+    const box = t.closest && t.closest(".invalid"); if (box) box.classList.remove("invalid");
+    $("error").textContent = "";
+  });
+  form.addEventListener("change", (e) => {
+    const box = e.target.closest && e.target.closest(".invalid"); if (box) box.classList.remove("invalid");
+  });
+
+  function check() {
+    document.querySelectorAll(".invalid").forEach(x => x.classList.remove("invalid"));
+    if (!picked("visit_type")) return fail("Please choose Guest or Registering interest at the top.", $("seg-visit"));
+    for (const n of REQUIRED) {
+      if (!val(n)) return fail("Please fill in the highlighted field.", field(n));
+      if (n === "rp_dob" && !picked("rp_gender")) return fail("Please choose your gender.", $("seg-rp-gender"));
+    }
+    const rpAge = ageFrom(val("rp_dob"));
+    if (rpAge === null || rpAge < 0 || rpAge > 120) return fail("Please check your birthday.", field("rp_dob"));
+    if (rpAge < CFG.adultAge) return fail(`The responsible party must be ${CFG.adultAge} or older. A parent or guardian needs to fill in this section.`, field("rp_dob"));
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val("email"))) return fail("Please check the email address.", field("email"));
+    if (!/^\d{5}(-\d{4})?$/.test(val("zip"))) return fail("Please enter a 5-digit ZIP code.", field("zip"));
+    for (const n of ["cell_phone", "home_phone", "work_phone", "emergency_phone"]) {
+      if (val(n) && val(n).replace(/\D/g, "").length < 10) return fail("Please enter phone numbers with area code.", field(n));
+    }
+    for (const div of rows()) {
+      const d = rowData(div);
+      if (!rowFilled(d)) continue;
+      if (!d.name) return fail("Please enter this participant's name, or clear the row.", div.querySelector("[data-f=name]"));
+      if (!d.gender) return fail(`Please choose a gender for ${d.name}.`, div.querySelector("[data-f=gender]"));
+      if (!d.dob) return fail(`Please enter a birthday for ${d.name}.`, div.querySelector("[data-f=dob]"));
+      const a = ageFrom(d.dob);
+      if (a === null || a < 0 || a > 120) return fail(`Please check the birthday for ${d.name}.`, div.querySelector("[data-f=dob]"));
+      if (isReg() && !d.klass) return fail(`Please choose a class interest for ${d.name}, or None.`, div.querySelector("[data-f=klass]"));
+    }
+    if (isReg() && !$("signer-class").value)
+      return fail("Please choose your class interest, or None.", $("signer-class"));
+    if (!field("agree_waiver").checked) return fail("Please scroll to the end of the agreement and tick that you read and accept it.", $("agree-waiver-label"));
+    if (!field("agree_esign").checked) return fail("Please tick that you agree to sign electronically, at the end of the agreement.", $("agree-esign-label"));
+    if (!strokes) return fail("Please sign in the signature box.", $("sig-wrap"));
+    return true;
+  }
+
+  $("submit").addEventListener("click", async () => {
+    if (!check()) return;
+    const data = {visit_type: picked("visit_type")};
+    TEXT_FIELDS.forEach(n => data[n] = val(n));
+    data.participants = participants();
+    data.rp_gender = picked("rp_gender");
+    if (data.visit_type === "registration") {
+      data.rp_class_interest = $("signer-class").value;
+    } else {
+      data.areas_of_interest = Array.from(form.querySelectorAll("input[name=areas]:checked")).map(el => el.value);
+      data.area_other = val("area_other"); data.heard_about = val("heard_about"); data.referred_by = val("referred_by");
+    }
+    data.agree_waiver = field("agree_waiver").checked;
+    data.agree_esign = field("agree_esign").checked;
+    data.signature = signaturePNG();
+    data.signature_strokes = strokes;
+    data.kiosk = kiosk;
+    const btn = $("submit"); btn.disabled = true; btn.textContent = "Saving...";
+    try {
+      const res = await fetch("/submit", {method: "POST", headers: {"Content-Type": "application/json"},
+                                          body: JSON.stringify(data)});
+      const out = await res.json().catch(() => ({ok: false}));
+      if (out.ok) showDone();
+      else fail(out.error || "Something went wrong. Please let the front desk know.");
+    } catch (err) {
+      fail("Couldn't reach the front desk computer. Please let the front desk know.");
+    } finally {
+      btn.disabled = false; btn.textContent = "Submit";
+    }
+  });
+
+  // ---- reset, done screen, idle timeout
+  function reset() {
+    form.reset();
+    $("rows").innerHTML = ""; addRow(false); refreshMode();
+    document.querySelectorAll(".invalid").forEach(x => x.classList.remove("invalid"));
+    $("error").textContent = ""; $("scroll-hint").textContent = "Scroll to the end of the agreement to accept it.";
+    $("waiver-box").scrollTop = 0; setDates(); refreshParticipants(); sizeCanvas(); hideIdle();
+    $("done").classList.add("hidden");
+    window.scrollTo(0, 0);
+    if (document.activeElement) document.activeElement.blur();
+  }
+  function showDone() {
+    $("done").classList.remove("hidden");
+    setTimeout(reset, 8000);
+  }
+  $("done").addEventListener("click", reset);
+  $("restart").addEventListener("click", () => { if (!dirty() || confirm("Clear this form and start over?")) reset(); });
+
+  function dirty() {
+    return strokes > 0 || rows().length > 1 || Array.from(form.elements).some(el =>
+      (el.type === "checkbox" || el.type === "radio") ? el.checked : (el.type !== "button" && !!el.value));
+  }
+  let idleTimer = null, countTimer = null;
+  function touch() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (dirty() && $("done").classList.contains("hidden")) showIdle(); }, CFG.resetSeconds * 1000);
+  }
+  function showIdle() {
+    let n = 15; $("idle-count").textContent = n; $("idle").classList.remove("hidden");
+    countTimer = setInterval(() => { n--; $("idle-count").textContent = n; if (n <= 0) reset(); }, 1000);
+  }
+  function hideIdle() { clearInterval(countTimer); $("idle").classList.add("hidden"); touch(); }
+  $("idle-stay").addEventListener("click", hideIdle);
+  ["pointerdown", "keydown", "input", "scroll"].forEach(ev => document.addEventListener(ev, touch, {passive: true, capture: true}));
+
+  setDates(); addRow(false); refreshMode(); sizeCanvas(); touch();
+})();
+</script>
+</body>
+</html>
