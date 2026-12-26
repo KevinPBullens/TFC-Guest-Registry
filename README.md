@@ -10,10 +10,10 @@ The code was written with Claude, an AI model from Anthropic.
 
 | Version | Website forms wait in | Status |
 |---|---|---|
-| v1 | A Google Sheet, through Google Apps Script | Live |
-| v2 (this one) | Webflow form submissions. No Google Sheet. | Built, not installed yet |
+| [v1](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/b03c294) | A Google Sheet, through Google Apps Script | Live |
+| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/bdcf3ca) (this one) | Webflow form submissions. No Google Sheet. | Built, not installed yet |
 
-To see v1, open the commit named "Version 1" in the commit history.
+Click a version to see its code.
 
 ## Update the PC from v1 to v2
 
