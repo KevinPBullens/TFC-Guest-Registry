@@ -11,7 +11,7 @@ The code was written with Claude, an AI model from Anthropic.
 | Version | Website forms wait in | Status |
 |---|---|---|
 | [v1](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/b03c294) | A Google Sheet, through Google Apps Script | Live |
-| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/main) (this one) | Webflow form submissions. No Google Sheet. | Website form is live. Kiosk program not installed yet |
+| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/main) (this one) | Webflow form submissions. No Google Sheet. | Built, not installed yet |
 
 Click a version to see its code.
 
@@ -27,7 +27,7 @@ Click a version to see its code.
 6. Leave `[website] enabled = yes` and `[webflow] enabled = no` for now. Start the kiosk and check
    that the iPads still work.
 7. In Webflow, delete any test forms under **Forms > TFC Guest Form**. The program would import them.
-8. The new Webflow form is on the website already (since 2026-12-25). New forms wait in Webflow.
+8. Publish the new Webflow form on the website. New forms now wait in Webflow.
 9. Wait 5 minutes, so the program collects the last forms from the Google Sheet.
 10. Set `[website] enabled = no` and `[webflow] enabled = yes`. Restart the kiosk.
 11. Send one test form from the website. Check the PDF, Google Drive and Club Automation.
