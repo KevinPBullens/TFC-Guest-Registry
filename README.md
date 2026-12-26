@@ -27,7 +27,7 @@ Click a version to see its code.
 6. Leave `[website] enabled = yes` and `[webflow] enabled = no` for now. Start the kiosk and check
    that the iPads still work.
 7. In Webflow, delete any test forms under **Forms > TFC Guest Form**. The program would import them.
-8. Publish the new Webflow form on the website. New forms now wait in Webflow.
+8. The new Webflow form is on the website already (since 2026-12-25). New forms wait in Webflow.
 9. Wait 5 minutes, so the program collects the last forms from the Google Sheet.
 10. Set `[website] enabled = no` and `[webflow] enabled = yes`. Restart the kiosk.
 11. Send one test form from the website. Check the PDF, Google Drive and Club Automation.
@@ -205,6 +205,11 @@ submitted it), then Club Automation. The status page shows when it last checked.
 | Div around the form block | ID `tfc-wf`, class `tfc-wf-hidden` (display: none) |
 | Form | Name `TFC Guest Form`, ID `tfc-wf-form`, method POST |
 | Text area | Name `payload`, ID `tfc-wf-payload`, not required |
+| Page footer code | Paste `Website/webflow_page_footer.html` (Page settings > Custom code > before the end of body) |
+
+The website has Webflow's bot protection turned on. The bot check must be able to load on the page,
+or Webflow refuses every form with error 422. The footer code shows the bot check, keeps the other
+parts hidden, and waits for the check before the form is sent. Do not leave it out.
 
 Forms wait in Webflow under **Forms > TFC Guest Form**. Turn it on in `settings.ini`:
 

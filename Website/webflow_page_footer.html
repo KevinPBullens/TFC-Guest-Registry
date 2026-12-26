@@ -1,0 +1,16 @@
+<style>
+/* The bot check must stay visible, or Webflow refuses the form. Only the other parts are hidden. */
+#tfc-wf{display:block!important;max-width:320px;margin:0 auto 24px;}
+#tfc-wf textarea,#tfc-wf label,#tfc-wf [type=submit],#tfc-wf .w-form-done,#tfc-wf .w-form-fail{display:none!important;}
+#tfc-wf .w-form{margin:0;}
+</style>
+<script>
+(function(){
+// Wait for Webflow's bot check (it turns the hidden button on) before the form is sent.
+var wf=document.getElementById("tfc-wf-form");if(!wf)return;
+var sub=wf.querySelector("[type=submit]"),send=HTMLFormElement.prototype.requestSubmit;
+wf.requestSubmit=function(){var t0=Date.now();(function w(){
+if(!sub.disabled){if(send)send.call(wf);else sub.click();}
+else if(Date.now()-t0<25000)setTimeout(w,200);})();};
+})();
+</script>

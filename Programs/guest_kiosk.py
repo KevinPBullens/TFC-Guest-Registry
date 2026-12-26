@@ -1048,7 +1048,7 @@ class WebflowImporter(threading.Thread):
             forms = page.get("forms") or []
             ids += [f["id"] for f in forms if (f.get("displayName") or "").strip() == self.form_name]
             offset += len(forms)
-            if not forms or offset >= (page.get("pagination") or {}).get("total", 0):
+            if len(forms) < 100:      # last page
                 break
         if not ids:
             raise RuntimeError(f'No form named "{self.form_name}" on the Webflow site yet. Publish the page '
@@ -1063,7 +1063,7 @@ class WebflowImporter(threading.Thread):
             items = page.get("formSubmissions") or []
             yield from items
             offset += len(items)
-            if not items or offset >= (page.get("pagination") or {}).get("total", 0):
+            if len(items) < 100:      # last page (Webflow can report a total of 0, so don't trust it)
                 break
 
     @staticmethod
