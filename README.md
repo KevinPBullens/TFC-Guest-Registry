@@ -11,7 +11,7 @@ The code was written with Claude, an AI model from Anthropic.
 | Version | Website forms wait in | Status |
 |---|---|---|
 | [v1](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/b03c294) | A Google Sheet, through Google Apps Script | Live |
-| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/bdcf3ca) (this one) | Webflow form submissions. No Google Sheet. | Built, not installed yet |
+| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/main) (this one) | Webflow form submissions. No Google Sheet. | Website form is live. Kiosk program not installed yet |
 
 Click a version to see its code.
 
