@@ -1,204 +1,185 @@
 # TFC Digital Guest Registry
 
 This program replaces the paper guest form at The Tennis and Fitness Centre.
-Guests fill in and sign the form on an iPad or on the club website.
-The program saves a signed PDF, copies it to Google Drive, and updates the guest's profile in Club Automation.
+Guests fill in and sign the form on the club website, on an iPad at the front desk or at home.
+The program collects each form, saves a signed PDF in Google Drive, and updates the guest in Club Automation.
 
 The code was written with Claude, an AI model from Anthropic.
 
 ## Versions
 
-| Version | Website forms wait in | Status |
+| Version | How it works | Status |
 |---|---|---|
-| [v1](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/b03c294) | A Google Sheet, through Google Apps Script | Live |
-| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/main) (this one) | Webflow form submissions. No Google Sheet. | Built, not installed yet |
+| [v1](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/b03c294) | iPads use a form on the Check In PC. Website forms wait in a Google Sheet. A window must stay open. | Live |
+| [v2](https://github.com/KevinPBullens/TFC-Guest-Registry/tree/main) (this one) | Everyone uses the website form. Forms wait in Webflow. The program runs in the background. | Built, not installed yet |
 
 Click a version to see its code.
 
-## Update the PC from v1 to v2
+## How it works
 
-1. On this page, click **Code**, then **Download ZIP**. Unzip it.
-2. Close the kiosk window on the PC.
-3. Make a copy of the whole `digital guest registry` folder, in case you need to go back.
-4. Copy `Programs`, `Tools` and `Setup` from the ZIP into the folder. Replace the old files.
-   Do not touch `settings.ini`, `data` or `logs`.
-5. Open `settings.ini` in Notepad. Add the `[webflow]` part from `settings.example.ini` at the end.
-   Paste the Webflow API token after `api_token =`.
-6. Leave `[website] enabled = yes` and `[webflow] enabled = no` for now. Start the kiosk and check
-   that the iPads still work.
-7. In Webflow, delete any test forms under **Forms > TFC Guest Form**. The program would import them.
-8. Publish the new Webflow form on the website. New forms now wait in Webflow.
-9. Wait 5 minutes, so the program collects the last forms from the Google Sheet.
-10. Set `[website] enabled = no` and `[webflow] enabled = yes`. Restart the kiosk.
-11. Send one test form from the website. Check the PDF, Google Drive and Club Automation.
+1. A guest fills in the form at `tenandfit.com/guest-form`.
+2. Webflow holds the form. The program collects new forms every minute.
+3. The program checks the form and makes a signed PDF. A Registering interest form also gets a Follow Up list.
+4. The program sends each PDF to a Google Apps Script. The script saves it in Google Drive.
+5. Google confirms that it saved the same file. Then the program deletes the PDF from the PC.
+6. The program creates or updates the guest in Club Automation. Then it deletes the guest's details from the PC.
+7. Webflow keeps each form for 30 days. Then the program deletes it there.
 
-If both parts say `yes`, the program collects from Webflow only.
+If the internet, Google or Club Automation is down, the form waits on the PC and the program tries again.
+If the program is stopped, new forms wait in Webflow.
 
-## What the form asks
+## Every day
 
-The iPad version of the club's paper guest form, front and back. The form starts with a required
-choice:
-
-- **Guest** (First time or Touring the club): the adult (the responsible party) fills in their
-  details (including gender: Male, Female or Unspecified) and an emergency contact, optionally lists **Extra participants** such as children (name,
-  gender, birthday, with "+ Add another participant" for more), and optionally picks
-  their **Interests** (areas of interest, how they heard about TFC, referred by member).
-- **Registering interest** (Booking a court or signing up for a class): the same details and
-  emergency contact, then a **Program interests** table instead (Participant name, Gender,
-  Birthday, Class interest: Kids Tennis, Adult Tennis, Pickleball or None). The first row is the person
-  signing, with their name, gender and birthday filled in from their details; they pick their class
-  interest (None if it's only for their kids). "+ Add another participant" adds others. Every row needs a class interest
-  or None. The Interests section is hidden.
-
-Gender is required for the adult and for every listed participant. Either way they read the agreement, tick the two boxes at the end of it, and sign. The iPad is
-only a screen: everything is saved by this PC.
-
-```
-iPad (Safari, locked with Guided Access)
-   │  staff Wi-Fi
-   ▼
-This PC: Programs\guest_kiosk.py ──► signed PDF in data\Liability Forms\  (+ backup copy, + Google Drive)
-                         ├─► Registering interest only: large-print follow-up list in
-                         │   data\Follow Up Guests\  (+ Google Drive "Follow Up Guests")
-                         └─► Club Automation: guest profile with Liability Waiver = yes,
-                             extra participants linked to the parent (ca_sender.py)
-```
-
-## Files
-
-```
-digital guest registry\
-  Start guest kiosk.bat     Starts the kiosk. The only file staff need.
-  settings.ini              Club name, waiver version, folders, port, Club Automation and website keys. Secret.
-  settings.example.ini      A blank copy of settings.ini, without the secrets.
-  README.md                 This file.
-  Programs\                 The program itself. Don't move these files.
-  Tools\                    Club Automation helpers.
-  Setup\                    One-time setup.
-  Website\                  The website version of the form. The PC does not need it.
-  data\                     Created automatically. Signed forms and records. Private.
-  logs\                     Created automatically. One line per form saved, and any errors.
-```
-
-| File | What it is |
+| Shortcut | What it does |
 |---|---|
-| `Start guest kiosk.bat` | Starts the server. Keep its window open while the club is open. |
-| `settings.ini` | Club name, waiver version, backup and Drive folders, port, timeouts, keys. |
-| `Programs\guest_kiosk.py` | The server. |
-| `Programs\kiosk_form.html` | The form the iPads show. The waiver wording is inside it, in the WAIVER TEXT block. |
-| `Programs\ca_sender.py` | Sends forms to Club Automation. The kiosk runs it every minute when sending is on. |
-| `Tools\Club Automation - preview.bat` | Shows exactly what would be sent for each queued form. Sends nothing. |
-| `Tools\Club Automation - send now.bat` | Sends the queue once, showing every step. For testing. |
-| `Setup\Install requirements.bat` | One-time: installs the PDF library (fpdf2). |
-| `Setup\Allow kiosk through firewall.bat` | One-time: lets iPads reach port 8090. Right-click → Run as administrator. |
-| `data\Liability Forms\` | Signed PDFs, in year and month folders. |
-| `data\Follow Up Guests\` | Large-print follow-up lists for Registering interest forms. |
-| `data\records\` | One JSON file of details per form. |
-| `data\club_automation_queue\`, `_sent\`, `_failed\` | Forms waiting for, sent to, or rejected by Club Automation. |
-| `data\website_rejected\` | Website forms the kiosk couldn't save, with the reason. |
-| `data\website_imported_ids.txt` | Website forms already collected, so none is imported twice. Don't delete. |
-| `data\drive_pending.txt` | PDFs waiting to be copied to Google Drive (only while Drive was offline). |
+| **Start Guest Registry** | Starts the program if it isn't running, then opens the live log. |
+| **Restart Guest Registry** | Stops the program, starts it again, then opens the live log. Use it after changing `settings.ini`. |
 
-## One-time setup on the PC
+The window title says **RUNNING** or **STOPPED**. Closing the window does not stop the program.
 
-1. Install Python from python.org (tick "Add to PATH") if this PC doesn't have it.
-2. Double-click `Setup\Install requirements.bat`.
-3. Give this PC a fixed address in the router (DHCP reservation).
-4. Right-click `Setup\Allow kiosk through firewall.bat` → **Run as administrator**. (Or add an inbound
-   Windows Firewall rule for TCP port 8090 on Private networks yourself.)
-5. If there is no `settings.ini`, copy `settings.example.ini`, name the copy `settings.ini`, and fill
-   in the blank keys. Then set `backup_folder` (see "Before going live").
-6. Double-click `Start guest kiosk.bat`. The window shows the address for the iPads, e.g.
-   `http://192.168.1.50:8090/?kiosk=front-desk`. Leave the window open.
-7. To start it automatically: press Windows+R, type `shell:startup`, Enter, and put a shortcut to
-   `Start guest kiosk.bat` in that folder. It then starts whenever this PC's user logs in.
+After a PC restart, sign in as Check In and double-click **Start Guest Registry**.
 
-## Setting up each iPad
+In the live log:
 
-1. Connect it to the **staff** Wi-Fi (not the guest network).
-2. In Safari, open the address from step 6. Change the end to name the iPad, e.g.
-   `?kiosk=front-desk` or `?kiosk=lobby`. The name is recorded on each waiver.
-3. Tap Share → **Add to Home Screen**. Open it from the new icon: it runs full screen with no
-   address bar.
-4. Settings → Accessibility → **Guided Access** → turn on, set a passcode only staff know.
-5. Open the kiosk icon and triple-click the side (or Home) button → Start. Guests can't leave the
-   form. To exit: triple-click and enter the passcode.
-6. Keep it plugged in. Settings → Display & Brightness → Auto-Lock → Never (or rely on Guided
-   Access's own setting).
+- **Yellow, NEEDS ATTENTION:** a person must do something, such as merge two profiles in Club Automation.
+- **Red, PROBLEM:** something is not working, such as the internet. The program keeps trying.
 
-## How a submission is handled
+## Install
 
-1. The form checks the basics on the iPad, then sends everything to this PC.
-2. The PC checks again. Guest or Registering interest must be chosen. The responsible party must
-   be 18 or older (`adult_age`). Extra participants are optional (up to 8); a row that's filled in
-   needs a name, gender and birthday (and, when registering, a class interest), and a row left blank is
-   ignored.
-3. It saves the signed form as a PDF named `<First> <Last> Liability.pdf` in
-   `data\Liability Forms\<year>\<month>\`, e.g. `data\Liability Forms\2026\Oct\Dana Park Liability.pdf`.
-   If that name is already used that month (same person signing again), it adds ` (2)`, ` (3)`...
-   The PDF has everything, laid out like the paper form. Its heading says **Guest / Touring** or
-   **Registering interest**. Then the responsible party, emergency contact, then either extra
-   participants and interests (Guest) or the Program interests table with the signer on the first
-   row (Registering interest), the full waiver, signature, date/time, kiosk
-   name, waiver version and a fingerprint (SHA-256) of the exact waiver text. **This is the legal
-   record.** To find someone, search the `Liability Forms` folder in File Explorer for their name.
-4. It saves the same details as `data\records\<record ID>.json` (kept out of Liability Forms).
-   The status page and the Club Automation link read these. The record ID starts with the date
-   and time (`W20261020-131421` = Oct 20, 2026, 1:14:21 PM) and is printed at the bottom of each
-   PDF page. If `backup_folder` is set, the PDF and JSON are copied there in the same layout.
-5. **Registering interest forms only:** it also makes a large-print follow-up list,
-   `data\Follow Up Guests\<year>\<month>\<First> <Last> Follow Up.pdf` (see "Follow Up Guests" below).
-6. It queues the form in `data\club_automation_queue\` for Club Automation (next section).
-7. The iPad shows "You're all set" and clears itself after 8 seconds. An unfinished form clears
-   after `idle_reset_seconds` without a touch (with a 15-second warning).
+You need about 45 minutes, an administrator account on the Check In PC, and the club's Google account.
+Version 1 keeps working until step C1.
 
-**Status page:** on this PC, open `http://localhost:8090/status` for today's count, the 25 most
-recent forms and any warnings. It can't be opened from the iPads.
+### A. Google Drive script
 
-## Google Drive copy
+1. Sign in to the Google account that owns the **Liability Forms** folder. Open [script.google.com](https://script.google.com) and click **New project**.
+2. Name it `Guest registry upload`. This is a new script. Do not change the version 1 script.
+3. Delete the text in the editor. Paste everything from [`google/drive_upload.gs`](google/drive_upload.gs). Save.
+4. Choose **setup** in the menu at the top and click **Run**. Allow access when Google asks.
+5. Read the log at the bottom. It must say that it is **using your folder** for Liability Forms. If it made a new folder, you are in the wrong Google account.
+6. Copy the **upload key** from the log. Keep it private.
+7. Click **Deploy > New deployment**. Choose **Web app**. Set **Execute as** to **Me** and **Who has access** to **Anyone**. Click **Deploy**.
+8. Copy the web app link. It ends in `/exec`.
 
-Set `google_drive_folder` in `settings.ini` to a folder in Google Drive as it appears in File
-Explorer (e.g. `G:\My Drive\Liability Forms`). Every signed PDF is copied there as soon as it's
-saved, in the same `<year>\<month>` folders, and the Google Drive app uploads it. Only the PDFs
-go to Drive; the JSON records stay on this PC.
+"Anyone" is needed because the PC does not sign in to Google. The key protects the script. With the key, a person can add PDFs. They cannot see, change or delete files.
 
-- Create the folder in Drive first. The kiosk never creates it, so it can tell when Drive isn't
-  running (otherwise PDFs could land in a local folder that never uploads).
-- If Drive is closed, signed out or offline, forms are still saved on this PC, the status page
-  shows a warning, and the PDF goes on a waiting list (`data\drive_pending.txt`). Every 10 minutes
-  the kiosk copies what's on that list.
-- Only PDFs on the waiting list are ever copied again. **A PDF you delete from Drive stays
-  deleted.** To remove a form completely, delete it from Drive and from `data\Liability Forms`
-  (and `data\Follow Up Guests`) on this PC.
-- Google Drive for desktop must be running and signed in to the **club** account on this PC.
+### B. Webflow token
 
-## Follow Up Guests
+In Webflow, open **Site settings > Apps & integrations > API access**. Make a site token with **Forms: read and write**. Copy it. Webflow shows it only once.
 
-Every **Registering interest** form (iPad or website) also makes a one-page, large-print list for
-the staff who call people back, named `<First> <Last> Follow Up.pdf`. It has one row per
-participant, the signer first: **First, Last, Phone, Birthday, Gender, Email, Program interest**.
-The print gets a little smaller when the columns can't fit across the page. Children
-are listed with the parent's cell phone and email. A child entered with only a first name gets the
-parent's last name.
+### C. The Check In PC
 
-It's saved in `data\Follow Up Guests\<year>\<month>\` and copied to the Google Drive folder
-**Follow Up Guests**, next to Liability Forms (`G:\My Drive\Follow Up Guests`). The kiosk creates
-that Drive folder itself the first time it's needed (only while Drive is running, so nothing is
-created on this PC by mistake). To use a different folder, add `follow_up_drive_folder = <path>`
-under `[kiosk]` in `settings.ini`. Guest forms don't make a follow-up list.
+1. Set the iPads to open `https://www.tenandfit.com/guest-form`. The old iPad address stops working in version 2.
+2. Close the version 1 black window.
+3. On this GitHub page, click **Code**, then **Download ZIP**. Unzip it.
+4. Double-click **Install Guest Registry.bat**. Click **Yes** when Windows asks for permission.
+   The installer brings over the settings, the keys and any unsent forms from version 1. It does not change the version 1 folder.
+5. Open Command Prompt as an administrator and run:
+   ```
+   notepad "C:\guest registry\settings.ini"
+   ```
+   Paste the Webflow token after `api_token =`. Paste the web app link after `upload_url =`. Paste the upload key after `upload_key =`. Save.
+6. As an administrator, run `C:\guest registry\tools\Check connections.bat`. Every line must say **OK**.
+7. Run `notepad "C:\guest registry\watchdog\watchdog_settings.ini"` in the same Command Prompt. Type the ntfy topic after `topic =`. Use the same topic as the turnstile. Save.
+8. Sign in as Check In. Delete the version 1 shortcuts that the installer listed. Double-click **Start Guest Registry**.
+9. As an administrator, run `C:\guest registry\tools\Test watchdog now.bat`. Your phone gets a test alert.
 
-## Website forms
+At this point the program still collects the version 1 website form from the Google Sheet. Nothing on the website has changed yet.
 
-Guests can also fill out the form on the club website. It's the same form, with the same waiver
-and signature box. The kiosk collects website forms every minute and saves each one exactly like an
-iPad form: a PDF in `Liability Forms` (marked **Signed on: Website form** and dated when the guest
-submitted it), then Club Automation. The status page shows when it last checked.
+### D. The website
 
-**How the Webflow page is built.** The page has two parts:
+1. In Webflow, delete any test forms under **Forms > TFC Guest Form**. The program would save them as real guests.
+2. Publish the version 2 form page at `/guest-form`.
+3. Send one test form from the website. Within 2 minutes, check the live log, the PDF in Google Drive and the guest in Club Automation.
+4. After one week, set `enabled = no` under `[website]` in `settings.ini` and click **Restart Guest Registry**. Until then, the program also collects late forms from the Google Sheet.
+5. When all is well, decide what to do with the version 1 folder. It still holds the old PDFs, guest details and keys.
 
-- A Code Embed that holds `Website/webflow_form.html`. This is the form guests see.
-- A hidden Webflow form block. It receives each form, so Webflow stores it as a form submission.
-  Its names must be exact:
+## Update
+
+Download the ZIP again and run the installer again. It keeps `settings.ini`, the data and the logs. Then double-click **Start Guest Registry**.
+
+## What is in C:\guest registry
+
+Only Administrators and SYSTEM can open this folder. Other users can read `viewer\` and nothing else.
+
+| Item | What it is |
+|---|---|
+| `settings.ini` | All settings and keys. Secret. |
+| `program\` | The program code. The waiver wording is inside `kiosk_form.html`. |
+| `data\google_drive_queue\` | PDFs that are not in Google Drive yet. Usually empty. |
+| `data\club_automation_queue\` | Guests that are not in Club Automation yet. Usually empty. |
+| `data\club_automation_failed\` | Guests that Club Automation rejected. Add them by hand, then delete the file. |
+| `data\website_rejected\` | Forms that could not be saved, with the reason. |
+| `data\website_imported_ids.txt` | The IDs of forms already collected. Do not delete it. |
+| `logs\` | Daily logs. The program deletes them after 14 days. |
+| `watchdog\` | The watchdog and its settings. |
+| `tools\` | Tests. Run them as an administrator. |
+| `viewer\` | The live log and the Start and Restart files. The live log shows guest names. |
+
+## The form
+
+- **Guest** (first time or touring the club): the adult's details, an emergency contact, up to 8 extra participants, and interests.
+- **Registering interest** (booking a court or signing up for a class): the same details, and a class interest for each person.
+
+The adult must be 18 or older. Everyone needs a name, gender and birthday. The guest reads the waiver, ticks two boxes and signs.
+
+The PDF has all the details, the full waiver, the signature, the time, and a fingerprint (SHA-256) of the waiver wording. It is the legal record. Its name is `<First> <Last> Liability.pdf`, in a year and month folder. If the name is taken, it gets `(2)`.
+
+## Google Drive
+
+- PDFs go to **Liability Forms** and **Follow Up Guests**, in year and month folders. You can move or rename these two folders. The script still finds them.
+- The Google Drive app and the G: drive are not used.
+- A PDF that you delete from Drive stays deleted. Google keeps it in the trash for 30 days.
+- **New key:** run **newKey** in the script. Paste the new key in `settings.ini` and click **Restart Guest Registry**.
+- **After changing the script:** click **Deploy > Manage deployments**, edit the deployment, and choose **New version**. The link stays the same.
+
+## Club Automation
+
+The program matches people by **first name, last name and birthday**. Capitals and extra spaces don't matter. A profile without a birthday never matches.
+
+- **New person:** it creates a guest profile. Extra participants are linked to the adult.
+- **Person already there:** it updates the address, emergency contact and gender. For the adult, it also updates the email and phones. Blank fields change nothing. It does not link an existing child again.
+- **Everyone:** it sets Liability Waiver to yes.
+- **Two or more matches:** it uses the oldest profile. The live log says NEEDS ATTENTION and lists the profile IDs, so you can merge them by hand.
+- **Gender Unspecified** is left blank, because the only other choice in Club Automation is "Other".
+
+If Club Automation is down, the program tries again after 1, 5, 15 and 60 minutes, then every 3 hours.
+
+To test without sending: set `send_to_club_automation = no`, restart, and run `tools\Club Automation - preview.bat`.
+
+## Watchdog
+
+The watchdog sends a phone alert if the program stops. The installer sets it up as the **TFC Guest Registry Watchdog** task. It works like the turnstile watchdog.
+
+- It checks every 5 minutes, even when nobody is signed in.
+- It sends one alert when the program stops, and one when it runs again.
+- After a PC restart, it sends a down alert until someone double-clicks **Start Guest Registry**.
+- It can't alert you if the PC is off or has no internet.
+- It checks only that the program is running. Other problems show in the live log.
+
+To pause it, run the first line in Command Prompt as an administrator. The second line turns it back on.
+
+```
+schtasks /change /tn "TFC Guest Registry Watchdog" /disable
+schtasks /change /tn "TFC Guest Registry Watchdog" /enable
+```
+
+## Change the waiver wording
+
+The website and the program must have the same wording. If they differ, the live log says NEEDS ATTENTION and the PDF has a note.
+
+1. Change the WAIVER TEXT block in `Guest Registry/program/kiosk_form.html`.
+2. Build the website form again:
+   ```
+   cd Website
+   python build_site_form.py --webflow "../Guest Registry/program/kiosk_form.html" webflow_form.html
+   ```
+3. Paste `webflow_form.html` into the Code Embed on the Webflow page, and publish.
+4. Run the installer again on the PC. Change `waiver_version` in `settings.ini`. Click **Restart Guest Registry**.
+
+## How the Webflow page is built
+
+- A Code Embed holds `Website/webflow_form.html`. This is the form guests see.
+- A hidden Webflow form block receives each form. Its names must be exact:
 
 | Part | Setting |
 |---|---|
@@ -207,106 +188,29 @@ submitted it), then Club Automation. The status page shows when it last checked.
 | Text area | Name `payload`, ID `tfc-wf-payload`, not required |
 | Page footer code | Paste `Website/webflow_page_footer.html` (Page settings > Custom code > before the end of body) |
 
-The website has Webflow's bot protection turned on. The bot check must be able to load on the page,
-or Webflow refuses every form with error 422. The footer code shows the bot check, keeps the other
-parts hidden, and waits for the check before the form is sent. Do not leave it out.
-
-Forms wait in Webflow under **Forms > TFC Guest Form**. Turn it on in `settings.ini`:
-
-```
-[webflow]
-enabled = yes
-api_token = (Webflow site API token with Forms: Read and write. Secret.)
-site_id = 6af36cd1dad518c40b9d6b07
-form_name = TFC Guest Form
-keep_days = 30
-```
-
-The kiosk deletes each form from Webflow `keep_days` days after it was submitted. The PDF and
-record stay on this PC and in Google Drive. The form sends only a fingerprint of the waiver
-wording. If it doesn't match `kiosk_form.html`, the status page shows a warning. Build the file
-again and paste it into the Code Embed:
-
-```
-cd Website
-python build_site_form.py --webflow ../Programs/kiosk_form.html webflow_form.html
-```
-
-**Going back to v1.** Forms can still wait in the Google Sheet, under `[website]` in
-`settings.ini`. `python build_site_form.py ../Programs/kiosk_form.html site_form.html` makes the
-matching website form.
-
-## Club Automation
-
-When `send_to_club_automation = yes`, the kiosk sends each queued form within about a minute:
-
-Everyone is matched by **first name, last name and birthday** (capitals and extra spaces don't
-matter). Email isn't used for matching. A profile with no birthday in Club Automation never
-matches. If several profiles match, the oldest is used, and the form gets a note under **Needs
-attention** listing the others as possible duplicates to merge.
-
-1. **Responsible party:** new → a guest profile is created with their details. Already there →
-   their email, phones, address, emergency contact and gender are updated from the form (blank
-   fields are left alone). Either way, their **Liability Waiver** flag is set to **yes**.
-2. **Extra participants:** new → a guest profile (using the parent's email, address and emergency
-   contact), **linked to the parent as a dependent**. Already there → their address, emergency
-   contact and gender are updated, and they aren't re-linked (so a child in another family is
-   never moved). Every participant's Liability Waiver flag is set to yes.
-
-Gender: Male and Female are sent. Unspecified is left blank, because Club Automation's only other
-choice is "Other". If Club Automation rejects a details update, the waiver is still set and staff
-get a note to update the details by hand.
-3. The form moves to `data\club_automation_sent\`, with the Club Automation IDs written into it.
-
-The signed PDF stays in `Liability Forms` on this PC; Club Automation doesn't accept the document
-through the API. Class interests are on the PDF (and in the record) only; they aren't sent to
-Club Automation.
-
-API use: about 3 calls for an adult alone, plus about 4 per extra participant, out of the club's
-1,000 a day.
-
-**When something goes wrong**
-- *Internet down or Daxko busy:* the form stays queued and is retried (1, 5, 15, 60, then every
-  180 minutes). Progress is saved after every step, so nobody is ever created twice.
-- *Club Automation rejects the responsible party:* the form moves to
-  `data\club_automation_failed\`. Add that person by hand from their PDF.
-- *A child's profile is rejected or can't be linked:* the form is still sent, and the status page
-  lists it under **Needs attention** with what to do by hand.
-- *"HTTP 403, missing permission":* the API account can't search users. Ask Daxko API Support to
-  enable **User - Access To List All Users** and **User - fuzzySearch** for it. Forms wait in
-  the queue until then.
-
-All of this is on the status page, and every step is logged in `logs\club_automation_<month>.log`.
-
-**First-time test**
-1. Fill in `[daxko]` in `settings.ini` (copy client_id and client_secret from the turnstile PC).
-2. Submit one form on the iPad with your own details (add a test child to test linking).
-3. Double-click `Tools\Club Automation - preview.bat` to see what will be sent.
-4. Double-click `Tools\Club Automation - send now.bat`. This creates **real profiles**. Read the output.
-5. Check the profiles in Club Automation: Liability Waiver = yes, child linked to the parent.
-6. If it's right, set `send_to_club_automation = yes` and restart the kiosk.
-
-## Before going live
-
-- [ ] **Waiver text:** the WAIVER TEXT block in `kiosk_form.html` has the paper form's wording, front (liability release) and back
-      (payment, make-up, refund, photography release, severability). Change
-      `waiver_version` (e.g. `2026-11-v1`) whenever the wording changes, then restart the kiosk.
-- [ ] **Backups:** set `backup_folder` to an external drive or network folder, and also copy the
-      data folder off-site regularly. Waivers are legal records.
-- [ ] **Encryption:** turn on BitLocker on this PC. The files contain birth dates and contact details.
-- [ ] **Club Automation:** run the first-time test above, then turn on `send_to_club_automation`.
-- [ ] Test on each iPad: an adult, a minor with a guardian, and Start over.
+The website has Webflow's bot protection turned on. The footer code lets the bot check load. Without it, Webflow refuses every form with error 422.
 
 ## Troubleshooting
 
-- **iPad says it can't connect:** is the kiosk window open on this PC? Is the iPad on the staff
-  Wi-Fi? Did the PC's address change (check the router reservation)? Is the firewall rule there?
-- **"Couldn't start on port 8090":** the kiosk is already running in another window, or another
-  program uses that port. (Port 8080 is taken by the turnstile program's status page.) Change `port` in `settings.ini` and in the iPad bookmark.
-- **"fpdf2 package is missing":** double-click `Setup\Install requirements.bat`.
-- **Guest sees "Something went wrong saving your form":** details are in `logs\`. The usual cause is
-  the data folder being unavailable (disk full, drive disconnected).
-- **"settings.ini is missing":** `settings.ini` must sit next to `Start guest kiosk.bat`, not inside
-  `Programs`.
-- **Status page warns the backup failed:** the backup drive or folder isn't reachable. Waivers are
-  still saved locally; fix the drive and copy the missing files over.
+- **The window title says STOPPED:** double-click **Start Guest Registry**. If it stops again, read the last lines of the live log.
+- **"The guest registry cannot start":** the live log says what is wrong in `settings.ini`.
+- **Start says the task is missing or blocked:** run the installer again.
+- **"wrong upload_key":** copy the key from the Google script again. Run **setup** to see it.
+- **"Google's answer wasn't readable":** the script must be deployed for **Anyone**, and `upload_url` must end in `/exec`.
+- **"Webflow refused the api_token":** make a new token in Webflow.
+- **"HTTP 403, missing permission":** ask Daxko API Support to turn on **User - Access To List All Users** and **User - fuzzySearch**.
+- **A guest sees "Couldn't send your form":** ask them to refresh the page with Ctrl + Shift + R. On an iPad, close the page and open it again.
+
+## Go back to version 1
+
+1. In Webflow, publish the version 1 form page at `/guest-form`.
+2. Wait 5 minutes, so version 2 collects the last forms.
+3. In PowerShell as an administrator, run:
+   ```
+   Stop-ScheduledTask -TaskName "TFC Guest Registry"
+   Disable-ScheduledTask -TaskName "TFC Guest Registry"
+   Disable-ScheduledTask -TaskName "TFC Guest Registry Watchdog"
+   ```
+4. Start version 1 from its old folder. Set the iPads to the old address.
+
+Never run both versions at the same time.

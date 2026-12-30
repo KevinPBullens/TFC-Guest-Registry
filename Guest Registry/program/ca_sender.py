@@ -1,5 +1,5 @@
 """
-ca_sender.py - sends kiosk forms from data/club_automation_queue to Club Automation.
+ca_sender.py - sends guest forms from data/club_automation_queue to Club Automation.
 
 For each form:
   1. Responsible party: finds them in Club Automation by first name, last name and birthday. If
@@ -10,11 +10,11 @@ For each form:
      guest profile (using the parent's email, address and emergency contact) and are linked to the
      parent as dependents. Existing ones get the family's address, emergency contact and their
      gender updated, and are not re-linked. Every participant's Liability Waiver flag is set to yes.
-  If several profiles match, the oldest is used and the form notes the others as possible duplicates.
-  3. Moves the form to data/club_automation_sent (or club_automation_failed if Club Automation
-     rejects it), with the Club Automation IDs and any notes added to the file.
+  If several profiles match, the oldest is used and the log lists the others as possible duplicates.
+  3. Deletes the form's details from this PC. If Club Automation rejects the form, its details move to
+     data/club_automation_failed instead, so staff can add the person by hand.
 
-The signed PDFs stay in Liability Forms on this PC; Club Automation doesn't take the document.
+The signed PDFs go to Google Drive (drive_upload.py). Club Automation doesn't take the document.
 
 Progress is saved after every step, so a form that's interrupted (internet down, Daxko busy)
 picks up where it left off and never creates the same person twice.
@@ -22,12 +22,10 @@ picks up where it left off and never creates the same person twice.
     python ca_sender.py --dry-run   Show what would be sent for each queued form. Sends nothing.
     python ca_sender.py --once      Send the queue once now, showing every step.
 
-When send_to_club_automation = yes in settings.ini, the kiosk does this by itself every minute.
+When send_to_club_automation = yes in settings.ini, the program does this by itself every minute.
 """
 
 import argparse
-import base64
-import configparser
 import json
 import re
 import shutil
@@ -38,17 +36,14 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta
-from pathlib import Path
+from datetime import datetime, timedelta
 
-APP_DIR = Path(__file__).resolve().parent.parent    # the kiosk folder (this file is in Programs)
-SETTINGS_FILE = APP_DIR / "settings.ini"
-LOG_DIR = APP_DIR / "logs"
+from common import (CA_FAILED as FAILED, CA_QUEUE as QUEUE, DATA_DIR, USER_AGENT, Problem, is_yes, log,
+                    read_settings, write_file)
+
 AUTH_URL = "https://api.partners.daxko.com/auth/token"
 API_URL = "https://api.partners.daxko.com/api/v1"
-USER_AGENT = "TFC-Guest-Kiosk/1.0"
 RETRY_MINUTES = [1, 5, 15, 60, 180]       # waits after temporary problems; the last one repeats
-QUEUE, SENT, FAILED = "club_automation_queue", "club_automation_sent", "club_automation_failed"
 GENDER_GUEST = {"M": "Male", "F": "Female"}           # POST /guests only accepts these two
 GENDER_FAMILY = {"M": 1, "F": 2}                       # update-member-profile: 1 Male, 2 Female
 # Unspecified (U) is left blank in Club Automation on purpose: its third choice means "Other".
@@ -61,18 +56,6 @@ class CAError(Exception):
         self.retry = retry
 
 
-def log(message, echo=True):
-    line = f"{datetime.now():%Y-%m-%d %H:%M:%S}  {message}"
-    if echo:
-        print(line, flush=True)
-    try:
-        LOG_DIR.mkdir(exist_ok=True)
-        with (LOG_DIR / f"club_automation_{date.today():%Y-%m}.log").open("a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    except OSError:
-        pass
-
-
 def short(value, limit=300):
     text = value if isinstance(value, str) else json.dumps(value)
     return text if len(text) <= limit else text[:limit] + "..."
@@ -80,15 +63,12 @@ def short(value, limit=300):
 
 # ------------------------------------------------------------------ settings
 def load_daxko_settings():
-    cfg = configparser.ConfigParser()
-    cfg.read(SETTINGS_FILE, encoding="utf-8")
+    cfg = read_settings()
     g = lambda key, default="": cfg.get("daxko", key, fallback=default).strip()
     d = {"client_id": g("client_id"), "client_secret": g("client_secret"), "scope": g("scope", "CA_tfc")}
     missing = [k for k in ("client_id", "client_secret", "scope") if not d[k]]
     if missing:
         raise CAError(f"fill in {', '.join(missing)} under [daxko] in settings.ini", retry=True)
-    folder = Path(cfg.get("kiosk", "data_folder", fallback="data").strip() or "data")
-    d["data_folder"] = folder if folder.is_absolute() else APP_DIR / folder
     return d
 
 
@@ -349,7 +329,7 @@ def create_guest(dx, body, dob_for_search=None):
 
 
 # ----------------------------------------------------------------- one form
-def process(rec, dx, data_folder, save):
+def process(rec, dx, save):
     """Send one form. Saves progress (rec['club_automation']) after every step."""
     if not rec.get("rp_first_name") or not rec.get("email"):
         raise CAError("this form is from an early test version and can't be sent")
@@ -457,9 +437,9 @@ def move(path, folder):
     return dest
 
 
-def run_queue(dx, data_folder, verbose=False):
+def run_queue(dx, verbose=False):
     """Send every queued form that's due. Stops early if Club Automation is unreachable."""
-    queue = data_folder / QUEUE
+    queue = DATA_DIR / QUEUE
     if not queue.exists():
         return 0
     sent = 0
@@ -467,27 +447,24 @@ def run_queue(dx, data_folder, verbose=False):
         try:
             rec = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as e:
-            log(f"{path.name}: unreadable ({e}); moved to {FAILED}")
-            move(path, data_folder / FAILED)
+            log(f"NEEDS ATTENTION: {path.name} could not be read ({e}). Moved to data\\{FAILED}.")
+            move(path, DATA_DIR / FAILED)
             continue
         st = rec.setdefault("club_automation", {})
         if st.get("next_try") and datetime.fromisoformat(st["next_try"]) > datetime.now():
             continue
         name = f"{rec.get('rp_first_name', '?')} {rec.get('rp_last_name', '')}".strip()
-        save = lambda: path.write_text(json.dumps(rec, indent=2), encoding="utf-8")
+        save = lambda: write_file(path, json.dumps(rec, indent=2))
         if verbose:
             print(f"\n{path.name} ({name}):")
         try:
-            st = process(rec, dx, data_folder, save)
-            st.pop("next_try", None)
-            st.pop("last_error", None)
-            save()
-            move(path, data_folder / SENT)
-            sent += 1
+            st = process(rec, dx, save)
             extra = f"; NEEDS ATTENTION: {' | '.join(st['notes'])}" if st.get("notes") else ""
-            log(f"Sent {rec.get('record_id')} ({name}) -> Club Automation ID {st.get('rp_user_id')}"
+            log(f"Club Automation: sent {name} -> ID {st.get('rp_user_id')}"
                 f"{' (existing)' if st.get('rp_existing') else ' (new)'}, "
                 f"{len(extras_of(rec))} extra participant(s){extra}")
+            path.unlink()                   # Club Automation has the guest now, so this PC doesn't keep them
+            sent += 1
         except CAError as e:
             st["last_error"] = str(e)
             if e.retry:
@@ -495,98 +472,68 @@ def run_queue(dx, data_folder, verbose=False):
                 wait = RETRY_MINUTES[min(st["attempts"], len(RETRY_MINUTES)) - 1]
                 st["next_try"] = (datetime.now() + timedelta(minutes=wait)).isoformat(timespec="seconds")
                 save()
-                log(f"{rec.get('record_id')} ({name}): {e}. Will try again in {wait} min.")
+                log(f"Club Automation: {name} is waiting. {e}. Will try again in {wait} min.")
                 break                       # Club Automation is having trouble: stop this round
             save()
-            move(path, data_folder / FAILED)
-            log(f"FAILED {rec.get('record_id')} ({name}): {e}. Moved to {FAILED}; add by hand.")
+            move(path, DATA_DIR / FAILED)
+            log(f"NEEDS ATTENTION: Club Automation rejected {name}: {e}. Add them by hand. Details: data\\{FAILED}.")
         except Exception as e:
             st["last_error"] = f"unexpected error: {type(e).__name__}: {e}"
             save()
-            move(path, data_folder / FAILED)
-            log(f"FAILED {rec.get('record_id')} ({name}) with an unexpected error:\n{traceback.format_exc()}")
+            move(path, DATA_DIR / FAILED)
+            log(f"NEEDS ATTENTION: {name} was not sent to Club Automation (unexpected error). Add them by hand. "
+                f"Details: data\\{FAILED}.\n{traceback.format_exc()}")
     return sent
 
 
 class Sender(threading.Thread):
-    """Runs inside the kiosk: sends the queue every minute."""
+    """Runs inside the program: sends the queue every minute."""
     def __init__(self, interval=60):
-        super().__init__(daemon=True)
+        super().__init__(daemon=True, name="Club Automation")
         self.interval = interval
-        self.problem = None
-        self.last_run = None
-        self.wake = threading.Event()
+        self.problem = Problem("Club Automation")
 
     def run(self):
         dx = None
         while True:
             try:
-                settings = load_daxko_settings()
                 if dx is None:
-                    dx = Daxko(settings)
-                run_queue(dx, settings["data_folder"])
-                self.problem = None
+                    dx = Daxko(load_daxko_settings())
+                run_queue(dx)
+                self.problem.clear()
             except CAError as e:
-                self.problem = str(e)
-                log(f"Club Automation sender: {e}", echo=False)
+                self.problem.set(e)
             except Exception as e:
-                self.problem = f"unexpected error: {e}"
-                log("Club Automation sender crashed this round:\n" + traceback.format_exc(), echo=False)
-            self.last_run = datetime.now()
-            self.wake.wait(self.interval)
-            self.wake.clear()
-
-
-def summary(data_folder):
-    """Counts and problem forms, for the kiosk status page."""
-    def load(folder):
-        out = []
-        for f in sorted((data_folder / folder).glob("*.json")) if (data_folder / folder).exists() else []:
-            try:
-                out.append(json.loads(f.read_text(encoding="utf-8")))
-            except (OSError, ValueError):
-                out.append({"record_id": f.stem, "club_automation": {"last_error": "unreadable file"}})
-        return out
-    queued, failed, sent = load(QUEUE), load(FAILED), load(SENT)
-    today = date.today().isoformat()
-    return {
-        "queued": queued, "failed": failed,
-        "sent_today": sum(1 for r in sent if (r.get("club_automation", {}).get("sent_at") or "").startswith(today)),
-        "attention": [r for r in sent if r.get("club_automation", {}).get("notes")][-10:],
-    }
+                self.problem.set(f"unexpected error: {type(e).__name__}: {e}")
+            time.sleep(self.interval)
 
 
 # ----------------------------------------------------------------------- main
 def main():
-    ap = argparse.ArgumentParser(description="Send kiosk forms to Club Automation.")
+    ap = argparse.ArgumentParser(description="Send guest forms to Club Automation.")
     ap.add_argument("--dry-run", action="store_true", help="show what would be sent; send nothing")
     ap.add_argument("--once", action="store_true", help="send the queue once now, showing every step")
     args = ap.parse_args()
-    try:
-        settings = load_daxko_settings() if not args.dry_run else None
-    except CAError as e:
-        sys.exit(str(e))
-    data_folder = settings["data_folder"] if settings else None
+    files = sorted((DATA_DIR / QUEUE).glob("*.json"))
     if args.dry_run:
-        cfg = configparser.ConfigParser()
-        cfg.read(SETTINGS_FILE, encoding="utf-8")
-        folder = Path(cfg.get("kiosk", "data_folder", fallback="data").strip() or "data")
-        data_folder = folder if folder.is_absolute() else APP_DIR / folder
-        files = sorted((data_folder / QUEUE).glob("*.json")) if (data_folder / QUEUE).exists() else []
         print(f"{len(files)} form(s) in the queue. Nothing will be sent.\n")
         for f in files:
-            rec = json.loads(f.read_text(encoding="utf-8"))
             print(f"{f.name}:")
-            print("\n".join(describe(rec)))
+            print("\n".join(describe(json.loads(f.read_text(encoding="utf-8")))))
             print()
-        return
-    if not args.once:
+    elif args.once:
+        if is_yes(read_settings().get("registry", "send_to_club_automation", fallback="no")):
+            sys.exit("send_to_club_automation = yes, so the program already sends every minute. "
+                     "This tool is for testing while it says no.")
+        try:
+            dx = Daxko(load_daxko_settings(), verbose=True)
+        except CAError as e:
+            sys.exit(str(e))
+        n = run_queue(dx, verbose=True)
+        left = len(list((DATA_DIR / QUEUE).glob("*.json")))
+        print(f"\nDone. Sent {n} form(s); {left} still queued. API calls used: {dx.calls}.")
+    else:
         ap.print_help()
-        return
-    dx = Daxko(settings, verbose=True)
-    n = run_queue(dx, data_folder, verbose=True)
-    left = len(list((data_folder / QUEUE).glob("*.json"))) if (data_folder / QUEUE).exists() else 0
-    print(f"\nDone. Sent {n} form(s); {left} still queued. API calls used: {dx.calls}.")
 
 
 if __name__ == "__main__":
